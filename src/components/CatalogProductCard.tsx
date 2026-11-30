@@ -4,6 +4,7 @@ import { getPrecioMostrar } from '@/lib/utils';
 import { formatPrecio, prefiereMenosMovimiento, Tasa } from '@/lib/catalog';
 import SoldOutOverlay from '@/components/SoldOutOverlay';
 import FotoProducto from '@/components/FotoProducto';
+import BotonFavorito from '@/components/BotonFavorito';
 import { fichaDe, nombreTienda, textoHuele } from '@/lib/fichaTienda';
 
 interface Props {
@@ -18,6 +19,14 @@ interface Props {
 
 // Tarjeta del catálogo (estilo nuevo): toda la tarjeta abre la hoja del perfume para elegir tamaño y agregar.
 // Debajo del nombre va el perfume original (ficha.inspirado_en), si la ficha lo tiene.
+function FavoritoTarjeta({ productId, escondido }: { productId: number; escondido: boolean }) {
+  return (
+    <span className={`absolute right-2 top-2 z-[3] transition-opacity duration-300 ${escondido ? 'pointer-events-none opacity-0' : 'opacity-100'}`}>
+      <BotonFavorito productId={productId} variante="tarjeta" className="[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 aria-pressed:!opacity-100" />
+    </span>
+  );
+}
+
 export default function CatalogProductCard({ product, tasa, index, onOpen, recomendado = false }: Props) {
   const ref = useRef<HTMLElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -63,7 +72,7 @@ export default function CatalogProductCard({ product, tasa, index, onOpen, recom
           <span className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${verHuele ? 'opacity-100' : 'opacity-0 [@media(hover:hover)]:group-hover:opacity-100'}`}>
             <img src={fotoHuele} alt="" loading="lazy" className="h-full w-full object-cover" />
             {huele && (
-              <span className="absolute inset-x-0 top-0 bg-gradient-to-b from-white/85 to-transparent px-3 pb-5 pt-2.5 text-center">
+              <span className="absolute inset-x-0 top-0 bg-gradient-to-b from-white/85 to-transparent px-3 pb-5 pt-2.5 text-center [@media(hover:hover)]:px-11">
                 <small className="block text-[8px] font-semibold uppercase tracking-[0.26em] text-mirra-oro sm:text-[9.5px]">Huele a</small>
                 <span className="block font-bell-mt text-[12.5px] leading-tight text-mirra-tinta sm:text-base">{huele}</span>
               </span>
@@ -96,6 +105,10 @@ export default function CatalogProductCard({ product, tasa, index, onOpen, recom
           </span>
         )}
         {product.agotado && <SoldOutOverlay size="sm" />}
+        {/* Corazón de favoritos arriba a la derecha.
+            Teléfono: siempre visible, menos mientras se ven las notas ("Huele a") para no tapar el texto.
+            PC: aparece al pasar el ratón; si ya es favorito se ve siempre. */}
+        <FavoritoTarjeta productId={product.id} escondido={verHuele} />
         {!product.agotado && (
           <button
             type="button"

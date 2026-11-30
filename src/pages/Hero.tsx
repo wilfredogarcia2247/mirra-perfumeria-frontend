@@ -16,7 +16,8 @@ import { Product } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
 import { trackCatalogPageView } from '@/lib/google-ads';
 import { toast } from 'sonner';
-import { ArrowLeft, Loader2, X, Search, User, Phone, FileText, Trash2, Send, MessageCircle, TicketPercent, Check } from 'lucide-react';
+import { SLUG_FAVORITOS, useFavoritos } from '@/lib/favoritos';
+import { ArrowLeft, Loader2, X, Search, User, Phone, FileText, Trash2, Send, MessageCircle, TicketPercent, Check, Heart } from 'lucide-react';
 
 import Footer from '@/components/Footer';
 import FeaturedShowcase from '@/components/FeaturedShowcase';
@@ -54,6 +55,8 @@ export default function Hero() {
   const [total, setTotal] = useState<number | null>(null);
   const { categorySlug } = useParams();
   const selectedCategory = categorySlug || 'all';
+  const enFavoritos = selectedCategory === SLUG_FAVORITOS;
+  const favoritos = useFavoritos();
   const [search, setSearch] = useState<string>('');
   const [searchParams, setSearchParams] = useSearchParams();
   const paramFamilia = searchParams.get('familia');
@@ -261,6 +264,9 @@ export default function Hero() {
 
     const categoryFiltered = selectedCategory === 'all'
       ? filtered
+      // "Mis favoritos": en el orden en que se marcaron (el último primero)
+      : enFavoritos
+      ? [...favoritos].map((id) => filtered.find((p) => p.id === id)).filter((p): p is Product => Boolean(p))
       : filtered.filter((product) => {
         // Un perfume unisex (Hombre y Mujer) aparece en las dos categorías
         const names = product.categories && product.categories.length > 0 ? product.categories : [product.category || ''];
@@ -272,11 +278,31 @@ export default function Hero() {
     setBaseFiltros(categoryFiltered);
     setFullProducts(conFiltros);
     setTotal(conFiltros.length);
-  }, [catalogProducts, search, selectedCategory, seleccion]);
+  }, [catalogProducts, search, selectedCategory, seleccion, enFavoritos, favoritos]);
 
   useEffect(() => {
     setPage(1);
   }, [categorySlug]);
+
+  // "Ver" del aviso de favoritos (o la pestaña): se cierra la ficha y se baja/sube hasta la lista
+  // (espera a que cargue el catálogo, si no la lista todavía no está en su lugar)
+  useEffect(() => {
+    if (!enFavoritos) return;
+    setSheetProduct(null);
+    if (loading) return;
+    const t = window.setTimeout(() => {
+      const inicio = filtrosRef.current ?? listaRef.current;
+      if (!inicio) return;
+      const destino = window.scrollY + inicio.getBoundingClientRect().top - headerHeight - 8;
+      if (Math.abs(window.scrollY - destino) > 1) window.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
+      // En teléfono la pestaña queda a la derecha: se desliza la fila hasta verla
+      const pestana = filtrosRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      const fila = pestana?.parentElement;
+      if (pestana && fila) fila.scrollTo({ left: pestana.offsetLeft - fila.offsetLeft - 16, behavior: 'smooth' });
+    }, 250);
+    return () => window.clearTimeout(t);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enFavoritos, loading]);
 
   useEffect(() => {
     if (!fullProducts) return;
@@ -327,6 +353,10 @@ export default function Hero() {
     if (catalogProducts.some((p) => slugsDe(p).includes('hombre'))) lista.push({ slug: 'hombre', label: 'Hombre' });
     if (catalogProducts.some((p) => slugsDe(p).includes('mujer'))) lista.push({ slug: 'mujer', label: 'Mujer' });
     if (conSet) lista.unshift({ slug: 'set', label: 'Set toda ocasión', set: true });
+    // "♥ Mis favoritos (n)": solo si hay alguno (o si ya se está viendo esa pestaña)
+    // (cuenta solo los que siguen en la tienda: un perfume ocultado del catálogo no se cuenta)
+    const nFav = catalogProducts.filter((p) => favoritos.has(p.id)).length;
+    if (nFav > 0 || enFavoritos) lista.push({ slug: SLUG_FAVORITOS, label: `♥ Mis favoritos${nFav ? ` (${nFav})` : ''}` });
     return lista.length > 1 ? lista : [];
   })();
 
@@ -502,7 +532,7 @@ export default function Hero() {
 
       <Header cartItemsCount={count} cartPulseKey={cartPulseKey} onCartClick={() => setIsCartOpen(true)} />
 
-      <PortadaCinta products={catalogProducts} selectedCategory={selectedCategory} />
+      <PortadaCinta products={catalogProducts} selectedCategory={enFavoritos ? 'all' : selectedCategory} />
 
       {!loading && catalogProducts.length > 0 && (
         <div className="relative z-10">
@@ -515,11 +545,11 @@ export default function Hero() {
       <div id="catalog" className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 relative z-10">
         <div className="text-center mb-8 sm:mb-12 px-2">
           <h2 className="text-[26px] sm:text-4xl font-bell-mt font-normal text-mirra-tinta mb-2 sm:mb-3 capitalize">
-            {selectedCategory === 'all' ? 'Nuestros Productos' : `Nuestros Productos - ${selectedCategory.split('-').join(' ')}`}
+            {selectedCategory === 'all' ? 'Nuestros Productos' : enFavoritos ? 'Mis favoritos' : `Nuestros Productos - ${selectedCategory.split('-').join(' ')}`}
           </h2>
           <div className="w-11 h-px bg-mirra-oro mx-auto mb-4 sm:mb-5"></div>
           <p className="text-mirra-suave text-[13px] sm:text-base leading-relaxed max-w-2xl mx-auto">
-            {categorySlug ? `Explora nuestra selección de ${categorySlug.replace(/-/g, ' ')}` : 'Descubre nuestra exclusiva colección de fragancias que capturan la esencia de la elegancia y el lujo.'}
+            {enFavoritos ? 'Los perfumes que marcaste con el corazón. Se guardan en este teléfono.' : categorySlug ? `Explora nuestra selección de ${categorySlug.replace(/-/g, ' ')}` : 'Descubre nuestra exclusiva colección de fragancias que capturan la esencia de la elegancia y el lujo.'}
           </p>
         </div>
         <div className="mb-5 sm:mb-8 flex flex-col md:flex-row md:items-center md:justify-center">
@@ -584,6 +614,22 @@ export default function Hero() {
 
         {loading ? (
           <div className="flex items-center justify-center h-64"><Loader2 className="w-10 h-10 sm:w-12 sm:h-12 text-mirra-oro animate-spin" /></div>
+        ) : enFavoritos && products.length === 0 ? (
+          <div ref={listaRef} className="mx-auto max-w-sm px-4 py-12 text-center text-[13px] leading-relaxed text-mirra-suave sm:text-sm">
+            <Heart className="mx-auto mb-2 h-8 w-8 text-mirra-oro" strokeWidth={1.4} />
+            {!catalogProducts.some((p) => favoritos.has(p.id)) ? (
+              <>
+                <h3 className="mb-1.5 font-bell-mt text-[21px] font-normal text-mirra-tinta">Aún no tienes favoritos</h3>
+                Toca el corazón de un perfume para guardarlo aquí y encontrarlo rápido después.
+              </>
+            ) : (
+              // Tiene favoritos, pero la búsqueda o los Filtros los esconden
+              <>
+                <h3 className="mb-1.5 font-bell-mt text-[21px] font-normal text-mirra-tinta">Ningún favorito coincide</h3>
+                Prueba con otra búsqueda o quita los Filtros.
+              </>
+            )}
+          </div>
         ) : (
           <div ref={listaRef} className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
             {products.map((p, i) => (
@@ -615,7 +661,7 @@ export default function Hero() {
           />
         )}
 
-        <div className="flex flex-col items-center justify-center mt-6 sm:mt-8 gap-4">
+        <div className={`flex-col items-center justify-center mt-6 sm:mt-8 gap-4 ${enFavoritos && !total ? 'hidden' : 'flex'}`}>
           {/* Info text */}
           <div className="text-xs sm:text-sm text-mirra-suave text-center">
             {total !== null ? `Mostrando página ${page} de ${Math.max(1, Math.ceil((total || 0) / perPage))} — ${total} productos` : ''}
@@ -942,6 +988,10 @@ export default function Hero() {
                                 <h3 className="text-sm font-semibold text-mirra-tinta line-clamp-2 leading-tight">
                                   {nombreTienda(it.product)}
                                 </h3>
+                                {/* Hasta 2 renglones; solo con nombre Mirra (sin él, el nombre ya es el del original) */}
+                                {it.product?.ficha?.nombre_mirra?.trim() && it.product.ficha.inspirado_en?.trim() && (
+                                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-tight text-mirra-suave">Inspirado en {it.product.ficha.inspirado_en.trim()}</p>
+                                )}
                                 </div>
                                 <button
                                   onClick={() => removeItem(it.key)}

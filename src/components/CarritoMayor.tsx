@@ -232,6 +232,9 @@ export function SugerenciasDescuentoMayor({
             </div>
             <div className="flex min-w-0 flex-1 flex-col items-start">
               <p className="line-clamp-2 text-[11.5px] font-semibold leading-tight text-mirra-tinta">{nombreTienda(s.product)}</p>
+              {s.product?.ficha?.nombre_mirra?.trim() && s.product.ficha.inspirado_en?.trim() && (
+                <p className="line-clamp-2 text-[10.5px] leading-tight text-mirra-suave">Inspirado en {s.product.ficha.inspirado_en.trim()}</p>
+              )}
               {/* Tamaño y precio en una sola línea */}
               <p className="mt-0.5 whitespace-nowrap text-[10.5px] text-mirra-suave">
                 {s.etiqueta} · <span className="font-semibold text-mirra-tinta">{formatPrice(s.precio)}</span>

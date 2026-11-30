@@ -279,6 +279,12 @@
   animation-delay: 160ms;
 }
 
+/* Corazón de favoritos: late una vez al marcarlo */
+@keyframes latido {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+}
+
 @keyframes cartDrop {
   0% {
     transform: translateY(-10px) scale(0.88) rotate(-6deg);
