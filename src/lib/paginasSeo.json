@@ -1,0 +1,34 @@
+{
+  "/": {
+    "titulo": "Perfumes inspirados en Maracaibo | Mirra Perfumería",
+    "descripcion": "Perfumes inspirados en las grandes fragancias, de 7 a 100 ml. Pide por WhatsApp con delivery en Maracaibo y San Francisco, o retira en el C.C. Aviur."
+  },
+  "/categoria/hombre": {
+    "titulo": "Perfumes para hombre inspirados en grandes fragancias | Mirra",
+    "descripcion": "Perfumes para hombre inspirados en las fragancias más buscadas, de 7 a 100 ml. Delivery en Maracaibo y San Francisco o retiro en tienda."
+  },
+  "/categoria/mujer": {
+    "titulo": "Perfumes para mujer inspirados en grandes fragancias | Mirra",
+    "descripcion": "Perfumes para mujer inspirados en las fragancias más buscadas, de 7 a 100 ml. Delivery en Maracaibo y San Francisco o retiro en tienda."
+  },
+  "/set-toda-ocasion": {
+    "titulo": "Set Toda Ocasión: tu perfume para cada momento | Mirra",
+    "descripcion": "Arma tu set de 3 perfumes (de día, para toda ocasión y de noche), para ella o para él. Mirra Perfumería, Maracaibo."
+  },
+  "/comunidad": {
+    "titulo": "Reseñas, preguntas y cómo llegar | Mirra Perfumería",
+    "descripcion": "Lo que dicen nuestros clientes en Google, preguntas frecuentes, delivery en Maracaibo y San Francisco y cómo llegar a la tienda en el C.C. Aviur."
+  },
+  "/about": {
+    "titulo": "Nosotros | Mirra Perfumería Maracaibo",
+    "descripcion": "Conoce Mirra Perfumería. Visítanos en el C.C. Aviur, local #4, Urb. Raúl Leoni, Maracaibo. Lunes a sábado de 9:00 AM a 6:00 PM."
+  },
+  "/terminos": {
+    "titulo": "Términos y condiciones · Mirra Perfumería",
+    "descripcion": "Lo que necesitas saber cuando compras en Mirra Perfumería: pedidos, precios y pagos, envíos y retiro."
+  },
+  "/privacidad": {
+    "titulo": "Política de privacidad · Mirra Perfumería",
+    "descripcion": "Qué datos usa Mirra Perfumería al recibir tu pedido, para qué y cómo los cuidamos."
+  }
+}

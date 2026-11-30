@@ -36,8 +36,11 @@ function desbloquear() {
   b.width = g.width;
   b.overflow = g.overflow;
   delete document.body.dataset.scrollBloqueado;
-  // Si se cerró porque el cliente fue a otra página (ej. un enlace del menú), la página nueva empieza arriba
-  if (window.location.pathname !== g.ruta) return;
+  // Si se cerró porque el cliente fue a otra página (ej. un enlace del menú), la página nueva empieza arriba.
+  // /perfume/... no cuenta como otra página: es la dirección que la tienda pone mientras la ficha está abierta
+  // (se quita justo después de cerrar).
+  const ruta = window.location.pathname;
+  if (ruta !== g.ruta && !ruta.startsWith('/perfume/')) return;
   window.scrollTo({ top: g.y, left: 0, behavior: 'instant' as ScrollBehavior });
 }
 

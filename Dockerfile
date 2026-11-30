@@ -50,13 +50,15 @@ RUN set -eu; \
 FROM node:20-alpine AS production
 WORKDIR /app
 
-RUN npm install -g sirv-cli
-
-# Copiar build final
+# Copiar build final y el servidor de la tienda (sin dependencias: solo Node)
 COPY --from=builder /app/dist ./dist
+COPY servidor-tienda.mjs ./
+COPY src/lib/paginasSeo.json ./src/lib/paginasSeo.json
 
 # Puerto del contenedor (Dokploy apunta a 80)
 EXPOSE 80
 
-# Importante: usar exec form y sh -c para expandir ${PORT}
-CMD ["sh", "-c", "npx sirv dist --single --host 0.0.0.0 --port ${PORT:-80}"]
+# servidor-tienda.mjs reemplaza a "sirv dist --single": además entrega cada perfume ya escrito
+# para Google (/perfume/...), el mapa del sitio, 404 de verdad, sin www -> www y archivos comprimidos.
+# Usa PORT (80 por defecto); opcionales: SITIO_URL y CATALOGO_URL.
+CMD ["node", "servidor-tienda.mjs"]

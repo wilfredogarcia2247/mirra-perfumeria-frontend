@@ -270,12 +270,7 @@ function PaginaLegal({ titulo, bajada, secciones, otra }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash]);
 
-  // Título de la pestaña; al salir se devuelve el de siempre (las demás páginas no lo cambian)
-  useEffect(() => {
-    const anterior = document.title;
-    document.title = `${titulo} · Mirra Perfumería`;
-    return () => { document.title = anterior; };
-  }, [titulo]);
+  // El título de la pestaña lo pone TituloPagina (src/lib/paginasSeo.json)
 
   const indice = secciones.filter((s) => s.enIndice);
   // Sin índice (Política de privacidad): título y texto en una sola columna centrada

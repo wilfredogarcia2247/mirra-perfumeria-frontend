@@ -17,6 +17,8 @@ import { getImageUrl } from '@/lib/utils';
 import { trackCatalogPageView } from '@/lib/google-ads';
 import { toast } from 'sonner';
 import { SLUG_FAVORITOS, useFavoritos } from '@/lib/favoritos';
+import { idDesdeSlug, slugPerfume } from '@/lib/compartir';
+import { tituloDeRuta } from '@/lib/paginasSeo';
 import { ArrowLeft, Loader2, X, Search, User, Phone, FileText, Trash2, Send, MessageCircle, TicketPercent, Check, Heart } from 'lucide-react';
 
 import Footer from '@/components/Footer';
@@ -53,7 +55,7 @@ export default function Hero() {
   const [perPage] = useState(12);
   const [loading, setLoading] = useState(false);
   const [total, setTotal] = useState<number | null>(null);
-  const { categorySlug } = useParams();
+  const { categorySlug, perfumeSlug } = useParams();
   const selectedCategory = categorySlug || 'all';
   const enFavoritos = selectedCategory === SLUG_FAVORITOS;
   const favoritos = useFavoritos();
@@ -117,19 +119,49 @@ export default function Hero() {
     return () => { activo = false; };
   }, []);
 
-  // Enlace compartido (/p/... -> /?producto=33): al cargar el catálogo abre ese perfume
+  // Enlace compartido (/p/... -> /?producto=33) o página del perfume (/perfume/rosas-y-almizcle-33):
+  // al cargar el catálogo abre ese perfume sobre la tienda
   useEffect(() => {
     if (catalogProducts.length === 0) return;
     const params = new URLSearchParams(location.search);
-    const id = Number(params.get('producto'));
-    if (!Number.isInteger(id) || id <= 0) return;
+    const id = perfumeSlug ? idDesdeSlug(perfumeSlug) : Number(params.get('producto'));
+    if (!id || !Number.isInteger(id) || id <= 0) return;
     const encontrado = catalogProducts.find((p) => Number(p.id) === id);
     if (encontrado) setSheetProduct({ product: encontrado, foto: null });
     params.delete('producto');
     const resto = params.toString();
-    navigate(`${location.pathname}${resto ? `?${resto}` : ''}`, { replace: true });
+    // Debajo queda la portada (la dirección del perfume la vuelve a poner el efecto de abajo)
+    navigate(`${perfumeSlug ? '/' : location.pathname}${resto ? `?${resto}` : ''}`, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogProducts]);
+
+  // Con la ficha abierta, la dirección de arriba es la del perfume (/perfume/...): si el cliente la copia
+  // o recarga, vuelve a ese perfume. Al cerrar, vuelve la dirección de antes. Se cambia sin avisar al
+  // enrutador, así la lista de abajo (categoría, filtros, página) no se mueve.
+  const direccionAntes = useRef<{ url: string } | null>(null);
+  const perfumeAbierto = sheetProduct?.product ?? null;
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (perfumeAbierto) {
+      if (!direccionAntes.current) {
+        direccionAntes.current = { url: `${window.location.pathname}${window.location.search}${window.location.hash}` };
+      }
+      const ficha = perfumeAbierto.ficha;
+      const nombre = ficha?.nombre_mirra?.trim() || nombreTienda(perfumeAbierto).replace(/^\s*\d+\.\s*/, '');
+      const inspirado = ficha?.inspirado_en?.trim();
+      window.history.replaceState(window.history.state, '', `/perfume/${slugPerfume(perfumeAbierto)}`);
+      document.title = `${nombre}${inspirado ? `, inspirado en ${inspirado}` : ''} | Mirra Perfumería`;
+    } else if (direccionAntes.current) {
+      const antes = direccionAntes.current;
+      direccionAntes.current = null;
+      // Si se entró directo a /perfume/..., debajo está la portada
+      const url = antes.url.startsWith('/perfume/') ? '/' : antes.url;
+      if (`${window.location.pathname}${window.location.search}` !== url) {
+        window.history.replaceState(window.history.state, '', url);
+      }
+      document.title = tituloDeRuta(url.split(/[?#]/)[0]);
+    }
+  }, [perfumeAbierto]);
 
   // Al cargar el catálogo, el carrito guardado toma los precios actuales y avisa lo que cambió
   useEffect(() => {
