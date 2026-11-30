@@ -174,6 +174,7 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
       />
       <div
         ref={sheetRef}
+        data-hoja-perfume
         role="dialog"
         aria-modal="true"
         aria-label={product.name}

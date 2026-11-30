@@ -356,7 +356,8 @@ export default function Hero() {
     // "♥ Mis favoritos (n)": solo si hay alguno (o si ya se está viendo esa pestaña)
     // (cuenta solo los que siguen en la tienda: un perfume ocultado del catálogo no se cuenta)
     const nFav = catalogProducts.filter((p) => favoritos.has(p.id)).length;
-    if (nFav > 0 || enFavoritos) lista.push({ slug: SLUG_FAVORITOS, label: `♥ Mis favoritos${nFav ? ` (${nFav})` : ''}` });
+    // Va de primera para que en el teléfono se vea sin deslizar la fila
+    if (nFav > 0 || enFavoritos) lista.unshift({ slug: SLUG_FAVORITOS, label: `♥ Mis favoritos${nFav ? ` (${nFav})` : ''}` });
     return lista.length > 1 ? lista : [];
   })();
 

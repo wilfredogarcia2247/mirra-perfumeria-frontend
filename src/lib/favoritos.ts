@@ -7,6 +7,12 @@ import { toast } from 'sonner';
 
 const CLAVE = 'mirra_favoritos';
 const EVENTO = 'mirra-favoritos';
+// Corazón de arriba (Header): late al guardar uno; el globito "Tus favoritos quedan aquí" sale solo la 1ª vez
+export const EVENTO_LATE = 'mirra-favoritos-late';
+export const EVENTO_GLOBO = 'mirra-favoritos-globo';
+const CLAVE_GLOBO = 'mirra_favoritos_globo_visto';
+// La ficha del perfume tapa la página: mientras esté abierta el globito espera (ver Header)
+export const hojaAbierta = () => Boolean(document.querySelector('[data-hoja-perfume]'));
 // Dirección de la pestaña "Mis favoritos" (usa el mismo camino que Hombre / Mujer)
 export const SLUG_FAVORITOS = 'favoritos';
 
@@ -48,6 +54,13 @@ export function useFavorito(id: number) {
     const lista = leerFavoritos().filter((x) => x !== id);
     if (!es) lista.unshift(id);
     guardar(lista);
+    if (!es) window.dispatchEvent(new Event(EVENTO_LATE));
+    // Primera vez: el globito de arriba enseña dónde quedan (sin aviso abajo, salvo con la ficha abierta,
+    // porque ahí el globito espera a que se cierre)
+    let primera = false;
+    try { primera = !es && !localStorage.getItem(CLAVE_GLOBO); if (primera) localStorage.setItem(CLAVE_GLOBO, '1'); } catch { /* sin espacio */ }
+    if (primera) window.dispatchEvent(new Event(EVENTO_GLOBO));
+    if (primera && !hojaAbierta()) return;
     if (es) toast('Quitado de tus favoritos', { duration: 2000 });
     // "Ver" lleva a la pestaña; si ya se está en ella no hace falta
     else if (pathname === `/categoria/${SLUG_FAVORITOS}`) toast('Guardado en tus favoritos', { duration: 2000 });

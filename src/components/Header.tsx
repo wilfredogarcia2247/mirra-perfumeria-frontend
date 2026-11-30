@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ShoppingCart, Menu, X, Truck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { bajarAlCatalogo } from '@/lib/catalog';
+import FavoritosCabecera from '@/components/FavoritosCabecera';
 import { scrollBloqueado, useBloquearScroll } from '@/hooks/useBloquearScroll';
 import { getCatalogoPaginated, getMensajesCintilloActivos, type CintilloMensaje } from '@/integrations/api';
 
@@ -171,7 +172,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
         <div className="flex justify-between items-center h-16 md:h-20">
           {/* Logo y nombre */}
           <div className="flex items-center space-x-3">
-            <Link to="/" className="flex items-center space-x-3" aria-label="Mirra Perfumería · Inicio">
+            <Link to="/" className="flex items-center space-x-3 [@media(max-width:359px)]:space-x-2" aria-label="Mirra Perfumería · Inicio">
               <div className="tablet:shrink-0 bg-white rounded-full border border-[#e3d3bb] overflow-hidden">
                 {/* isotipo.png: el emblema recortado y centrado de logoColor.png (que trae mucho margen blanco) */}
                 <img
@@ -185,7 +186,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
                 />
               </div>
               <div>
-                <h1 className="text-lg sm:text-xl md:text-2xl font-bell-mt font-normal text-mirra-tinta">Mirra Perfumería</h1>
+                <h1 className="whitespace-nowrap text-lg sm:text-xl md:text-2xl font-bell-mt font-normal text-mirra-tinta [@media(max-width:359px)]:text-base">Mirra Perfumería</h1>
                 <p className="hidden sm:block text-xs md:text-sm text-mirra-suave font-montserrat">Fragancias selectas</p>
               </div>
             </Link>
@@ -250,7 +251,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
           </nav>
 
           {/* Botones de acción */}
-          <div className="flex items-center space-x-2 md:space-x-4">
+          <div className="flex items-center space-x-2 md:space-x-4 [@media(max-width:359px)]:space-x-0.5">
             <Link
               to="/rastreo"
               className="hidden sm:inline-flex items-center gap-1.5 justify-center border border-mirra-linea bg-white hover:border-[#d6cfc5] text-mirra-tinta px-3 py-2 rounded-[10px] font-medium transition-colors whitespace-nowrap text-sm"
@@ -265,6 +266,9 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
             >
               Comprar Ahora
             </Link>
+
+            {/* Mis favoritos: corazón con número, al lado del carrito */}
+            <FavoritosCabecera onAbrir={() => setIsMenuOpen(false)} />
 
             <button
               key={cartPulseKey}
