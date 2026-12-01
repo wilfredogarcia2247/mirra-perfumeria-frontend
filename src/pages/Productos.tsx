@@ -45,6 +45,9 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 
+// Para buscar sin importar acentos ni mayúsculas ("Sandalo" encuentra "Sándalo")
+const sinAcentos = (t: string) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
 // Nombre Mirra de la ficha ("Café de Medianoche"); null si no tiene
 const nombreMirra = (p: any): string | null => (p?.ficha ? normalizarFicha(p.ficha).nombre_mirra : null);
 
@@ -297,7 +300,7 @@ export default function Productos() {
   };
 
   const filteredProducts = productos.filter((product: any) => {
-    const term = searchTerm.toLowerCase();
+    const term = sinAcentos(searchTerm);
     const estado = estadoPorProducto.get(Number(product.id));
     if (filtroEstado === 'esencia_baja' && estado?.tipo !== 'esencia_baja') return false;
     if (filtroEstado === 'agotado' && estado?.tipo !== 'agotado') return false;
@@ -307,8 +310,8 @@ export default function Productos() {
     if (filtroCategoria && !categoriaIdsDe(product).includes(Number(filtroCategoria))) return false;
     if (filtroMarca && String(product.marca_id ?? '') !== filtroMarca) return false;
     return (
-      (product.nombre || "").toLowerCase().includes(term) ||
-      (nombreMirra(product) || "").toLowerCase().includes(term)
+      sinAcentos(product.nombre || "").includes(term) ||
+      sinAcentos(nombreMirra(product) || "").includes(term)
     );
   });
 

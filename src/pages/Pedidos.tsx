@@ -4,7 +4,7 @@ import { lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getPedidosStats, getPedidosPaginated, getPedidos, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, createProduccion, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
+import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, createProduccion, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
@@ -377,71 +377,47 @@ export default function Pedidos() {
     })();
   }, [navigate, page, limit, selectedStatus, searchTerm, conCupon]);
 
-  // Obtener pedidos paginados o resultados de búsqueda
+  // Resultados de búsqueda. La búsqueda la hace el servidor (/pedidos-venta/buscar) y devuelve solo
+  // los pedidos que coinciden; antes se descargaban TODOS los pedidos en cada búsqueda.
+  // Sin búsqueda, la lista paginada la carga el efecto de arriba (una sola vez, no dos).
   useEffect(() => {
-    const fetchPedidos = async () => {
+    const term = searchTerm.trim();
+    if (!term) {
+      setSearchResults([]);
+      return;
+    }
+    let vigente = true;
+    const debounceTimer = setTimeout(async () => {
       setLoading(true);
       try {
-        if (searchTerm.trim()) {
-          const term = searchTerm.trim().toLowerCase();
-          const compactTerm = term.replace(/[^a-z0-9]/g, '');
-          const digitTerm = term.replace(/\D/g, '');
-          const all = await getPedidos();
-          const allList = Array.isArray(all) ? all : (all?.data || []);
-          const list = allList.filter((p: any) => {
-            const nombre = (p?.nombre_cliente || p?.cliente_nombre || p?.cliente?.nombre || '').toLowerCase();
-            const cedula = String(p?.cedula || p?.cliente_cedula || p?.cliente?.cedula || '').toLowerCase();
-            const telefono = String(p?.telefono || p?.cliente_telefono || p?.cliente?.telefono || '').toLowerCase();
-            const id = String(p?.id || '');
-            const cedulaCompact = cedula.replace(/[^a-z0-9]/g, '');
-            const telefonoDigits = telefono.replace(/\D/g, '');
-            return nombre.includes(term)
-              || cedula.includes(term)
-              || telefono.includes(term)
-              || (compactTerm.length >= 5 && cedulaCompact.includes(compactTerm))
-              || (digitTerm.length >= 7 && telefonoDigits.includes(digitTerm))
-              || id === term;
-          });
-          setSearchResults(list);
-          const shown = selectedStatus
-            ? list.filter((p: any) => String(p?.estado || p?.status || '').toLowerCase() === selectedStatus.toLowerCase())
-            : list;
-          const shownFinal = conCupon
-            ? shown.filter((p: any) => Boolean(p?.cupon_codigo))
-            : shown;
-          setPedidos(shownFinal);
-          setTotalOrders(shownFinal.length);
-          setTotalPages(1);
-          setPaginacionDe(`${selectedStatus}|${conCupon}`);
-        } else {
-          setSearchResults([]);
-          // Si no hay búsqueda, usar la paginación normal
-          const { data, total } = await getPedidosPaginated(page, limit, selectedStatus, conCupon);
-          setPedidos(data);
-          setTotalOrders(total);
-          setTotalPages(Math.ceil(total / limit));
-          setPaginacionDe(`${selectedStatus}|${conCupon}`);
-        }
+        const res: any = await searchPedidos(term);
+        if (!vigente) return; // ya se escribió otra cosa
+        const list = Array.isArray(res) ? res : (res?.data || (res && res.id ? [res] : []));
+        setSearchResults(list);
+        const shown = selectedStatus
+          ? list.filter((p: any) => String(p?.estado || p?.status || '').toLowerCase() === selectedStatus.toLowerCase())
+          : list;
+        const shownFinal = conCupon
+          ? shown.filter((p: any) => Boolean(p?.cupon_codigo))
+          : shown;
+        setPedidos(sortPedidosByDateDesc(shownFinal));
+        setTotalOrders(shownFinal.length);
+        setTotalPages(1);
+        setPaginacionDe(`${selectedStatus}|${conCupon}`);
       } catch (err) {
-        console.error('Error fetching pedidos:', err);
-        if (!(err instanceof Error && err.message.includes('Término de búsqueda'))) {
-          toast.error('Error al cargar los pedidos');
-        }
-        // En caso de error, mostrar lista vacía
+        if (!vigente) return;
+        console.error('Error buscando pedidos:', err);
+        toast.error('No se pudo buscar');
         setPedidos([]);
         setSearchResults([]);
         setTotalOrders(0);
       } finally {
-        setLoading(false);
+        if (vigente) setLoading(false);
       }
-    };
+    }, 300); // espera a que se deje de escribir
 
-    const debounceTimer = setTimeout(() => {
-      fetchPedidos();
-    }, 300); // Pequeño debounce para evitar múltiples búsquedas rápidas
-
-    return () => clearTimeout(debounceTimer);
-  }, [page, limit, selectedStatus, searchTerm, conCupon]);
+    return () => { vigente = false; clearTimeout(debounceTimer); };
+  }, [selectedStatus, searchTerm, conCupon]);
 
   // Guardar la página de la pestaña actual
   useEffect(() => {
