@@ -215,7 +215,7 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
                 <BotonFavorito productId={product.id} variante="ficha" className="ml-auto" />
                 <button
                   type="button"
-                  onClick={() => compartirPerfume(product, product.name)}
+                  onClick={() => compartirPerfume(product, nombreTienda(product), fichaDe(product)?.nombre_mirra ? fichaDe(product)?.inspirado_en : null)}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-mirra-linea bg-white px-3 py-1.5 text-[12.5px] font-semibold text-mirra-tinta transition active:scale-95"
                 >
                   <Share2 className="h-3.5 w-3.5" /> Compartir

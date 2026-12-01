@@ -78,7 +78,8 @@ export default function FeaturedShowcase({ products, onAddToCart }: FeaturedShow
     return () => { mounted = false; };
   }, []);
 
-  const featured = products.filter((product) => product.featured);
+  // Los agotados no salen en Recomendados (siguen en la lista general como "Agotado"); vuelven solos al haber esencia
+  const featured = products.filter((product) => product.featured && !product.agotado);
   if (featured.length === 0) return null;
 
   const handleAddToCart = (product: Product, foto: HTMLImageElement | null) => {

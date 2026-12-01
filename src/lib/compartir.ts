@@ -36,10 +36,15 @@ async function copiar(texto: string): Promise<boolean> {
 }
 
 // Abre el menú de compartir del teléfono; en computadora copia el enlace.
-export async function compartirPerfume(producto: { id: number | string; name?: string; nombre?: string }, nombreVisible: string) {
-  const url = enlacePerfume(producto);
+// nombreVisible: el nombre de la tienda (nombre Mirra si lo tiene), para el texto y el enlace.
+export async function compartirPerfume(producto: { id: number | string; name?: string; nombre?: string }, nombreVisible: string, inspiradoEn?: string | null) {
   nombreVisible = String(nombreVisible || '').replace(/^\s*\d+\.\s*/, '').trim(); // sin el número interno
-  const datos = { title: `${nombreVisible} · Mirra Perfumería`, text: `Mira este perfume en Mirra Perfumería: ${nombreVisible}`, url };
+  // El enlace lleva el nombre que se ve (nombre Mirra si tiene): /p/mora-y-chantilly-752.
+  // Los enlaces viejos con el nombre original siguen abriendo: la tienda usa el número final.
+  const url = enlacePerfume({ id: producto.id, name: nombreVisible || producto.name || producto.nombre });
+  // "Inspirado en" de la ficha, igual que el título de la vista previa (solo con nombre Mirra)
+  const inspirado = String(inspiradoEn || '').trim();
+  const datos = { title: `${nombreVisible} · Mirra Perfumería`, text: `Mira este perfume en Mirra Perfumería: ${nombreVisible}${inspirado ? ` · Inspirado en ${inspirado}` : ''}`, url };
   if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
     try {
       await navigator.share(datos);

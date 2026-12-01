@@ -3128,6 +3128,8 @@ export default function Pedidos() {
                           productosOptions.map((pr: any) => (
                             <li key={pr.id} className="p-2 hover:bg-muted cursor-pointer text-sm" onClick={async () => { setAddProductId(Number(pr.id)); setProductSearchTerm(pr.nombre ?? pr.name ?? pr.producto_nombre ?? `#${pr.id}`); setShowProductDropdown(false); await loadPresentacionesForProduct(Number(pr.id)); }}>
                               {pr.nombre ?? pr.name ?? pr.producto_nombre ?? `#${pr.id}`}
+                              {/* Nombre Mirra de la ficha (también se puede buscar por él) */}
+                              {pr.ficha?.nombre_mirra && <span className="block text-xs text-gray-500">{pr.ficha.nombre_mirra}</span>}
                             </li>
                           ))
                         ) : (

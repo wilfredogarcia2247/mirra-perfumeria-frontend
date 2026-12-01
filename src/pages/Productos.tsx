@@ -45,6 +45,9 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 
+// Nombre Mirra de la ficha ("Café de Medianoche"); null si no tiene
+const nombreMirra = (p: any): string | null => (p?.ficha ? normalizarFicha(p.ficha).nombre_mirra : null);
+
 // Los productos se obtienen desde la API en `useEffect` usando getProductos()
 
 // Ids de las categorías del producto (varias) con respaldo a la categoría única antigua
@@ -305,7 +308,7 @@ export default function Productos() {
     if (filtroMarca && String(product.marca_id ?? '') !== filtroMarca) return false;
     return (
       (product.nombre || "").toLowerCase().includes(term) ||
-      false
+      (nombreMirra(product) || "").toLowerCase().includes(term)
     );
   });
 
@@ -892,7 +895,7 @@ export default function Productos() {
         <div className="relative">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            placeholder="Buscar por nombre..."
+            placeholder="Buscar por nombre o nombre Mirra..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10 h-11 text-base sm:max-w-sm sm:h-9 sm:text-sm"
@@ -1028,6 +1031,7 @@ export default function Productos() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <p className="font-semibold truncate">{product.nombre}</p>
+                            {nombreMirra(product) && <span className="order-last basis-full truncate text-xs font-normal text-muted-foreground">{nombreMirra(product)}</span>}
                             {product.destacado && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
                                 <Star className="h-3 w-3 fill-current" /> Destacado
@@ -1115,6 +1119,7 @@ export default function Productos() {
                           {/* Las etiquetas bajan de línea si no caben, para no montarse sobre la columna vecina */}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span>{product.nombre}</span>
+                            {nombreMirra(product) && <span className="order-last basis-full truncate text-xs font-normal text-muted-foreground">{nombreMirra(product)}</span>}
                             {product.destacado && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800">
                                 <Star className="h-3 w-3 fill-current" /> Destacado
