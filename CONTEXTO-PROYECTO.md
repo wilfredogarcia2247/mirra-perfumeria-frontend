@@ -79,5 +79,5 @@ Este mismo archivo está en los dos repositorios (mirra-backend y mirra-perfumer
 - `src/lib/`: reglas compartidas con el backend (descuento al mayor, mínimo 7 ml, formato WhatsApp del pedido, catálogo, ficha del perfume).
 - **Estilo nuevo** (Ender8): la tienda usa los colores `mirra-*` de `tailwind.config.ts` (crema, negro suave, dorado de acento; Bell MT + Montserrat). El panel usa la clase `panel-mirra` (en `index.css`) que `components/Layout.tsx` pone en `<html>` solo mientras se ve el panel; `primary` de Tailwind sigue la variable `--primary` (dorado en la tienda, negro en el panel). Fotos fijas de páginas en `public/paginas/` y frascos de color en `public/frascos/`.
 - Probar siempre en teléfonos pequeños (320, 360, 375 px), en la tablet (Redmi Pad, 800×1280 y 1280×800) y en PC.
-- `src/integrations/supabase` y las variables `VITE_WAHA_*` / `VITE_CLOUDINARY_*` son restos viejos.
+- Las variables `VITE_WAHA_*` / `VITE_CLOUDINARY_*` son restos viejos.
 - Producción: push a `main` → GitHub Action compila y publica `dist` en la rama `prod-dist`.

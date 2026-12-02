@@ -118,7 +118,7 @@ export default function CintilloMensajes() {
                     <div key={message.id} className="space-y-3 p-4">
                       <div className="flex items-start justify-between gap-3">
                         <p className="min-w-0 font-medium">{message.texto}</p>
-                        <Badge variant={message.activo ? 'success' : 'secondary'}>{message.activo ? 'Activo' : 'Inactivo'}</Badge>
+                        <Badge variant={message.activo ? 'outline' : 'secondary'}>{message.activo ? 'Activo' : 'Inactivo'}</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">Posición: {message.orden}</p>
                       <div className="flex gap-2">
@@ -143,7 +143,7 @@ export default function CintilloMensajes() {
                         <TableRow key={message.id}>
                           <TableCell className="tabular-nums text-muted-foreground">{message.orden}</TableCell>
                           <TableCell className="font-medium">{message.texto}</TableCell>
-                          <TableCell><Badge variant={message.activo ? 'success' : 'secondary'}>{message.activo ? 'Activo' : 'Inactivo'}</Badge></TableCell>
+                          <TableCell><Badge variant={message.activo ? 'outline' : 'secondary'}>{message.activo ? 'Activo' : 'Inactivo'}</Badge></TableCell>
                           <TableCell>
                             <div className="flex justify-end gap-1">
                               <Button variant="ghost" size="icon" aria-label="Editar mensaje" title="Editar" onClick={() => openEdit(message)}><Pencil className="h-4 w-4" /></Button>

@@ -172,7 +172,7 @@ export default function TasasCambio() {
                     <div key={t.id} className="p-4 space-y-2">
                       <div className="flex items-center justify-between">
                         <Badge>{t.simbolo}</Badge>
-                        {t.activo ? <Badge variant="success">Activo</Badge> : <Badge variant="secondary">Inactivo</Badge>}
+                        {t.activo ? <Badge variant="outline">Activo</Badge> : <Badge variant="secondary">Inactivo</Badge>}
                       </div>
                       <div className="text-sm">
                         <span className="text-muted-foreground">Monto: </span>
@@ -210,7 +210,7 @@ export default function TasasCambio() {
                         <TableRow key={t.id} className="hover:bg-muted/40 transition-colors duration-150">
                           <TableCell className="text-xs tabular-nums text-muted-foreground">#{t.id}</TableCell>
                           <TableCell><div className="flex items-center gap-2"><Badge>{t.simbolo}</Badge></div></TableCell>
-                          <TableCell>{t.activo ? <Badge variant="success">Activo</Badge> : <Badge variant="secondary">Inactivo</Badge>}</TableCell>
+                          <TableCell>{t.activo ? <Badge variant="outline">Activo</Badge> : <Badge variant="secondary">Inactivo</Badge>}</TableCell>
                           <TableCell>{typeof t.monto === 'number' ? t.monto : (t.monto ?? '-')}</TableCell>
                           <TableCell className="text-sm text-muted-foreground">{t.descripcion ?? '-'}</TableCell>
                           <TableCell className="text-sm text-muted-foreground">{t.creado_en ? new Date(t.creado_en).toLocaleString() : '-'}</TableCell>

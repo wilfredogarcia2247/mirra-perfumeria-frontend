@@ -173,8 +173,14 @@ export function useCart() {
     let cambio = false;
     const next = items.map((it) => {
       const actual = porId.get(String(it.product?.id));
-      if (!actual) return it;
       const viejo = it.product as any;
+      // El perfume ya no está en la tienda (se ocultó): queda como agotado para que el cliente lo quite
+      if (!actual) {
+        if (viejo?.agotado) return it;
+        cambio = true;
+        cambios.agotados.push(`${viejo?.name || 'Un perfume'}${viejo?.tamano?.nombre ? ` (${viejo.tamano.nombre})` : ''}`);
+        return { ...it, product: { ...viejo, agotado: true } as Product };
+      }
       const tamanoId = viejo?.tamano?.id ?? viejo?.formula?.id ?? viejo?.formula_id ?? viejo?.tamano_id;
       if (tamanoId == null) return it;
       const presentacion = presentacionesDe(actual).find((pr) => String(pr.tamano?.id) === String(tamanoId));

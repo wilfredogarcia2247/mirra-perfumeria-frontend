@@ -4,7 +4,7 @@ import { lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, createProduccion, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
+import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, createProduccion, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
@@ -1415,18 +1415,30 @@ export default function Pedidos() {
     })();
   }, []);
 
+  // Perfumes para "Agregar producto": con los ocultos de la tienda y sin agotados (lista del panel).
+  // Si esa lista falla (p. ej. el servidor aún no la tiene), se usa el catálogo de la tienda sin agotados.
+  const productosParaAgregar = async (q?: string, limit = 1000) => {
+    try {
+      return await getProductosParaPedido({ q, limit });
+    } catch (errPanel) {
+      console.debug('getProductosParaPedido falló, usando el catálogo de la tienda:', errPanel);
+      const res: any = await getCatalogoPaginated({ q, includeOutOfStock: true, limit });
+      const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
+      return (list || [])
+        .filter((p: any) => !p.agotado)
+        .map((p: any) => ({ ...p, formulas: Array.isArray(p.formulas) ? p.formulas.filter((f: any) => !f.agotada) : p.formulas }));
+    }
+  };
+
   // Cargar lista de productos para agregar (cuando se abre el modal)
-  // Preferir el catálogo público (rápido, sin token). Hacemos fallback a /productos protegido.
   const loadProductosOptions = async (force = false) => {
     try {
       if (!force && Array.isArray(productosOptions) && productosOptions.length > 0) return;
       try {
-        const res: any = await getCatalogoPaginated({ includeOutOfStock: true, limit: 1000 });
-        const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
-        setProductosOptions(list || []);
+        setProductosOptions(await productosParaAgregar());
         return;
       } catch (errCat) {
-        console.debug('getCatalogoPaginated falló, intentando fallback a /productos:', errCat);
+        console.debug('La lista de productos para agregar falló, intentando fallback a /productos:', errCat);
       }
 
       const res = await getProductos();
@@ -1451,8 +1463,7 @@ export default function Pedidos() {
       }
       setProductSearchLoading(true);
       try {
-        const res: any = await getCatalogoPaginated({ q: term, includeOutOfStock: true, limit: 50 });
-        const list = Array.isArray(res) ? res : (res?.items || res?.data || []);
+        const list = await productosParaAgregar(term, 50);
         if (!mounted) return;
         setProductosOptions(list || []);
         setShowProductDropdown(true);
@@ -2031,6 +2042,32 @@ export default function Pedidos() {
     }
   }
 
+  // Activar de nuevo un pedido cancelado: vuelve a Pendiente (el servidor deshace lo que hizo cancelar)
+  async function handleActivarPedido() {
+    if (!selectedPedido?.id) return;
+    const ok = window.confirm('¿Seguro que deseas ACTIVAR de nuevo este pedido? Volverá a quedar Pendiente.');
+    if (!ok) return;
+    setCanceling(true);
+    try {
+      const resp: any = await reactivarPedidoVenta(selectedPedido.id);
+      toast.success('Pedido activado: ahora está Pendiente');
+      (resp?.avisos || []).forEach((a: string) => toast.warning(a));
+      setPedidos((list) => list.map((p) => (p.id === selectedPedido.id ? { ...p, estado: 'Pendiente' } : p)));
+      // Recargar el pedido: puede cambiar la tasa y el cupón
+      await openDetalle(selectedPedido.id);
+    } catch (err) {
+      console.error('Error activando pedido', err);
+      if (err instanceof Error && /401/.test(err.message)) {
+        toast.error('No autorizado. Por favor inicia sesión.');
+        navigate('/login', { replace: true });
+      } else {
+        toast.error(parseApiError(err) || 'No se pudo activar el pedido');
+      }
+    } finally {
+      setCanceling(false);
+    }
+  }
+
   // units: cuántas unidades quitar; 'all' (o todas las de la línea) elimina la línea completa
   async function handleDeleteLineConfirmed(units: number | 'all' = 'all') {
     if (!selectedPedido?.id || !deleteLine?.id) return;
@@ -2359,9 +2396,10 @@ export default function Pedidos() {
         {/* Detalle del pedido en modal */}
         <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
           {/* En teléfonos (menos de 640 px) todo el detalle se desliza junto y solo los botones quedan fijos abajo;
-              antes los datos de arriba y los botones tapaban los productos. Desde sm (tablet y PC) queda como siempre.
+              antes los datos de arriba y los botones tapaban los productos. Desde sm (PC) queda como siempre.
+              Tablet (tablet:): igual que el teléfono; con datos y botones fijos a los productos les quedaba muy poco espacio.
               PC grande (desde 1280 px): la ventana usa casi todo el ancho, hasta 1440 px (pedido del dueño). */}
-          <DialogContent className={`max-w-6xl xl:max-w-[1440px] h-[100dvh] ${showPaymentInline ? 'sm:h-auto sm:max-h-[90vh] xl:max-h-[94vh] tablet:h-auto tablet:max-h-[96dvh]' : 'sm:h-[90vh] xl:h-[94vh] tablet:h-[96dvh]'} w-full sm:w-auto xl:w-[calc(100vw-64px)] tabletv:w-[calc(100vw-24px)] flex flex-col p-0 gap-0 bg-[#fcfbfa] shadow-2xl overflow-y-auto overscroll-contain sm:overflow-hidden rounded-none sm:rounded-2xl transition-all duration-200`}>
+          <DialogContent className={`max-w-6xl xl:max-w-[1440px] h-[100dvh] ${showPaymentInline ? 'sm:h-auto sm:max-h-[90vh] xl:max-h-[94vh] tablet:h-auto tablet:max-h-[96dvh]' : 'sm:h-[90vh] xl:h-[94vh] tablet:h-[96dvh]'} w-full sm:w-auto xl:w-[calc(100vw-64px)] tabletv:w-[calc(100vw-24px)] flex flex-col p-0 gap-0 bg-[#fcfbfa] shadow-2xl overflow-y-auto overscroll-contain sm:overflow-hidden tablet:overflow-y-auto rounded-none sm:rounded-2xl transition-all duration-200`}>
             <DialogHeader className="p-5 text-left tableth:px-5 tableth:py-3 border-b border-border shrink-0 bg-card z-10 space-y-2 tableth:space-y-1.5">
               <DialogTitle className="font-bell-mt text-[26px] font-normal tracking-normal text-foreground flex items-center gap-2.5">
                 <span>Pedido #{selectedPedido?.id ?? ''}</span>
@@ -2527,7 +2565,7 @@ export default function Pedidos() {
               )}
             </DialogHeader>
 
-            <div id="modal-scroll-container" className={`flex-none sm:flex-1 sm:overflow-y-auto p-4 sm:p-6 bg-[#f8f6f4] space-y-5 sm:min-h-0 ${showPaymentInline ? 'hidden' : ''}`}>
+            <div id="modal-scroll-container" className={`flex-none sm:flex-1 sm:overflow-y-auto tablet:flex-none tablet:overflow-visible p-4 sm:p-6 bg-[#f8f6f4] space-y-5 sm:min-h-0 ${showPaymentInline ? 'hidden' : ''}`}>
               {detailLoading ? (
                 <div className="flex items-center justify-center py-20 text-gray-400">
                   <Loader2 className="w-8 h-8 animate-spin mr-2" />
@@ -3106,6 +3144,8 @@ export default function Pedidos() {
                               {pr.nombre ?? pr.name ?? pr.producto_nombre ?? `#${pr.id}`}
                               {/* Nombre Mirra de la ficha (también se puede buscar por él) */}
                               {pr.ficha?.nombre_mirra && <span className="block text-xs text-gray-500">{pr.ficha.nombre_mirra}</span>}
+                              {/* Oculto en la tienda: el cliente no lo ve, pero se puede vender desde aquí */}
+                              {pr.oculto && <span className="mt-0.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">Oculto en la tienda</span>}
                             </li>
                           ))
                         ) : (
@@ -3288,7 +3328,7 @@ export default function Pedidos() {
 
             {/* Teléfono: fijo abajo y compacto (menos alto) para que se vean los productos; tablet y PC igual que antes */}
             {/* Mientras se registra el pago, el pie del pedido se oculta: el pago tiene su propio botón */}
-            <DialogFooter className={`${showPaymentInline ? 'hidden' : ''} sticky bottom-0 sm:static p-2.5 sm:p-4 bg-card border-t border-border shrink-0 z-10 mt-auto w-full flex-col sm:flex-col sm:space-x-0 gap-1.5 sm:gap-2 shadow-[0_-6px_20px_rgba(15,23,42,0.04)]`}>
+            <DialogFooter className={`${showPaymentInline ? 'hidden' : ''} sticky bottom-0 sm:static tablet:sticky p-2.5 sm:p-4 bg-card border-t border-border shrink-0 z-10 mt-auto w-full flex-col sm:flex-col sm:space-x-0 gap-1.5 sm:gap-2 shadow-[0_-6px_20px_rgba(15,23,42,0.04)]`}>
               {/* Resumen por tamaño, a la vista justo antes de completar (sirve para revisar el paquete) */}
               <ResumenTamanos lineas={selectedPedido?.productos} conTotal className="w-full" />
               <div className="w-full flex flex-col md:flex-row tabletv:flex-wrap items-stretch md:items-center justify-between gap-2">
@@ -3328,9 +3368,15 @@ export default function Pedidos() {
                   </Button>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:gap-2 md:flex">
-                  <Button variant="outline" onClick={handleCancelarPedido} disabled={canceling || selectedPedido?.estado === 'Completado' || selectedPedido?.estado === 'Cancelado'} className="h-9 sm:h-10 border-red-200 bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800">
-                    {canceling ? 'Procesando...' : 'Cancelar pedido'}
-                  </Button>
+                  {selectedPedido?.estado === 'Cancelado' ? (
+                    <Button variant="outline" onClick={handleActivarPedido} disabled={canceling} className="h-9 sm:h-10 border-emerald-300 bg-transparent text-emerald-800 hover:bg-emerald-50 hover:text-emerald-900">
+                      {canceling ? 'Procesando...' : 'Activar pedido'}
+                    </Button>
+                  ) : (
+                    <Button variant="outline" onClick={handleCancelarPedido} disabled={canceling || selectedPedido?.estado === 'Completado'} className="h-9 sm:h-10 border-red-200 bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800">
+                      {canceling ? 'Procesando...' : 'Cancelar pedido'}
+                    </Button>
+                  )}
                   <Button variant="ghost" className="h-9 sm:h-10" onClick={closeDetalle}>Cerrar</Button>
                 </div>
               </div>

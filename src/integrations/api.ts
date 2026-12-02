@@ -55,6 +55,16 @@ export async function getProductosPaginated(page = 1, per_page = 12) {
   }
 }
 
+// Panel: lista para "Agregar producto" en un pedido (con sesión). Incluye los perfumes ocultos
+// de la tienda (oculto: true) y no trae agotados ni tamaños sin esencia.
+export async function getProductosParaPedido(opts: { q?: string; limit?: number } = {}) {
+  const ps = new URLSearchParams({ includeOutOfStock: 'true' });
+  if (opts.q) ps.set('q', String(opts.q));
+  if (opts.limit !== undefined) ps.set('limit', String(opts.limit));
+  const res = await apiFetch(`/productos/para-pedido?${ps.toString()}`);
+  return Array.isArray(res) ? res : (res?.items || res?.data || []);
+}
+
 // Endpoint público del catálogo que NO requiere token
 export async function getCatalogoPaginated(opts: { q?: string; includeOutOfStock?: boolean; limit?: number; offset?: number; categoria_id?: number; marca_id?: number } = {}) {
   // El endpoint público correcto es /api/productos/catalogo
@@ -1177,8 +1187,10 @@ export async function completarPedidoAtomico(
       const hasPago = Object.prototype.hasOwnProperty.call(pagoOrOptions, 'pago');
       const hasAjustes = Object.prototype.hasOwnProperty.call(pagoOrOptions, 'ajustes');
       if (hasPago || hasAjustes) {
-        if (hasPago) pago = pagoOrOptions.pago;
-        if (hasAjustes) ajustes = pagoOrOptions.ajustes;
+        // Ya se revisó arriba que trae `pago` y/o `ajustes` (TypeScript no lo deduce de hasOwnProperty)
+        const opciones = pagoOrOptions as { pago?: any; ajustes?: any };
+        if (hasPago) pago = opciones.pago;
+        if (hasAjustes) ajustes = opciones.ajustes;
       } else {
         pago = pagoOrOptions;
       }
@@ -1219,6 +1231,11 @@ export async function completarPedidoAtomico(
 // Cancelar un pedido de venta: POST /api/pedidos-venta/:id/cancelar
 export async function cancelarPedidoVenta(id: number) {
   return apiFetch(`/pedidos-venta/${id}/cancelar`, { method: 'POST' });
+}
+
+// Activar de nuevo un pedido cancelado (vuelve a Pendiente): POST /api/pedidos-venta/:id/reactivar
+export async function reactivarPedidoVenta(id: number) {
+  return apiFetch(`/pedidos-venta/${id}/reactivar`, { method: 'POST' });
 }
 
 // Envío público de pedido (sin Authorization). Útil para checkout público que no requiere token.
