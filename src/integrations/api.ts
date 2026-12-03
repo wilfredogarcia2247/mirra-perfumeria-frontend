@@ -369,6 +369,11 @@ export async function updatePrecioPorTamano(ml: number, precio_venta: number) {
   return apiFetch(`/formulas/por-tamano`, { method: 'PATCH', body: JSON.stringify({ ml, precio_venta }) });
 }
 
+/** Activa o inactiva todas las presentaciones de un tamaño (inactivar lo quita de la tienda en todos los perfumes). */
+export async function setActivoPorTamano(ml: number, activo: boolean) {
+  return apiFetch(`/formulas/por-tamano/activo`, { method: 'PATCH', body: JSON.stringify({ ml, activo }) });
+}
+
 // Activar o inactivar fórmulas en masa por coincidencia parcial de nombre (PATCH /api/formulas/by-like/set-active)
 export async function setActiveFormulasByLike(q: string, activo: boolean) {
   if (!q || String(q).trim() === '') throw new Error('q requerido');
