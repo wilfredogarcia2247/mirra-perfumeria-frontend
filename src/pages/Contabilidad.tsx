@@ -10,6 +10,7 @@ import GastosMensuales from '@/components/contabilidad/GastosMensuales';
 import DiaADia from '@/components/contabilidad/DiaADia';
 import Movimientos from '@/components/contabilidad/Movimientos';
 import CerrarMes from '@/components/contabilidad/CerrarMes';
+import Descargar from '@/components/contabilidad/Descargar';
 import FormRegistro, { PedidoRegistro } from '@/components/contabilidad/FormRegistro';
 import { Caja, Ico } from '@/components/contabilidad/partes';
 import { ResumenContable, hoyCaracas, mensajeError, mesAnterior, mesSiguiente, nombreMes } from '@/components/contabilidad/formato';
@@ -58,6 +59,7 @@ export default function Contabilidad() {
                 <button type="button" aria-label="Mes siguiente" disabled={mes >= esteMes} onClick={() => setMes(mesSiguiente(mes))}>›</button>
               </div>
             )}
+            {admin && r && <Descargar r={r} />}
             {admin && r && <CerrarMes r={r} onCambio={recargar} />}
             {admin && !r?.cerrado && (
               <button type="button" className="btn sec" onClick={() => setRegistro({ tipo: 'ingreso' })}>{Ico.mas}Otro ingreso</button>
