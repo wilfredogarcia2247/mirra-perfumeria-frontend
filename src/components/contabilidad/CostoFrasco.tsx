@@ -1,4 +1,4 @@
-// "Costo por frasco" (solo Admin): tasa de pesos, precios de Timaran, envío, frascos y receta de cada tamaño.
+// "Costo por frasco" (solo Admin): tasa de pesos, precios del proveedor, envío, frascos y receta de cada tamaño.
 // Al guardar, el servidor pone el costo en todas las presentaciones de ese tamaño (formulas.costo).
 // Las ventas ya hechas conservan su costo; las que no tenían costo toman el nuevo. Ver backend services/costoFrasco.js.
 import React, { useEffect, useMemo, useState } from 'react';
@@ -26,7 +26,7 @@ type TamanoF = Txt<Tamano>;
 type DatosF = Txt<Omit<Config, 'frascos' | 'tamanos'>>;
 
 const CAMPOS_PRECIO: { k: keyof DatosF; etiqueta: string; ayuda?: string }[] = [
-  { k: 'esencia_g', etiqueta: 'Esencia: pesos por gramo', ayuda: 'Promedio de las facturas de Timaran, sin IVA.' },
+  { k: 'esencia_g', etiqueta: 'Esencia: pesos por gramo', ayuda: 'Promedio de las facturas del proveedor, sin IVA.' },
   { k: 'alcohol_l', etiqueta: 'Alcohol: pesos por litro', ayuda: 'Sin IVA.' },
   { k: 'fijador_kg', etiqueta: 'Fijador: pesos por kilo', ayuda: 'Sin IVA.' },
   { k: 'sticker', etiqueta: 'Sticker de la fragancia (pesos)', ayuda: 'Sin IVA.' },
@@ -158,7 +158,7 @@ export default function CostoFrasco({ abierto, onCerrar, onCambio }: { abierto: 
           )}
 
           <details className="cfSec">
-            <summary>Precios de Timaran</summary>
+            <summary>Precios proveedor</summary>
             {CAMPOS_PRECIO.map((c) => (
               <div className="campo" key={c.k}><label>{c.etiqueta}</label>
                 <input inputMode="decimal" value={datos[c.k]} onChange={(e) => setDato(c.k, e.target.value)} />
@@ -174,9 +174,9 @@ export default function CostoFrasco({ abierto, onCerrar, onCambio }: { abierto: 
             <div className="campo"><label>Maicao → Maracaibo ($)</label>
               <input inputMode="decimal" value={datos.envio_usd} onChange={(e) => setDato('envio_usd', e.target.value)} />
               <div className="ayuda">Se pasa a pesos con la tasa (1 $ = 1 USDT).</div></div>
-            <div className="campo"><label>Lo que costó el pedido a Timaran, con IVA (pesos)</label>
+            <div className="campo"><label>Lo que costó el pedido al proveedor, con IVA (pesos)</label>
               <input inputMode="decimal" value={datos.pedido_pesos} onChange={(e) => setDato('pedido_pesos', e.target.value)} />
-              <div className="ayuda">Envío total {t(calc.envioTotal, 0)} pesos = {t(calc.envio * 100, 1)} % más sobre lo de Timaran (esencia, alcohol, fijador, sticker y frascos de Colombia).</div></div>
+              <div className="ayuda">Envío total {t(calc.envioTotal, 0)} pesos = {t(calc.envio * 100, 1)} % más sobre lo del proveedor (esencia, alcohol, fijador, sticker y frascos de Colombia).</div></div>
           </details>
 
           <details className="cfSec">
