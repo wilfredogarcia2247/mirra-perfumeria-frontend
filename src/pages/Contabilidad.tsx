@@ -93,7 +93,7 @@ export default function Contabilidad() {
           <>
             <DiaADia r={r} onAnotar={(chip) => setRegistro({ tipo: 'gasto', chip })} onEditar={(g) => setRegistro({ tipo: 'gasto', gasto: g })} onVerFoto={setFoto} />
             <Movimientos r={r} onEditarGasto={(g) => setRegistro({ tipo: 'gasto', gasto: g })}
-              onEditarIngreso={(i) => setRegistro({ tipo: 'ingreso', ingreso: i })} onVerFoto={setFoto} />
+              onEditarIngreso={(i) => setRegistro({ tipo: 'ingreso', ingreso: i })} onVerFoto={setFoto} onCambio={recargar} />
             <FormRegistro r={r} pedido={registro} onCerrar={() => setRegistro(null)} onCambio={recargar} />
           </>
         )}

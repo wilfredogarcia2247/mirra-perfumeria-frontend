@@ -142,6 +142,9 @@
 .contab .tipo:before{content:"";width:8px;height:8px;border-radius:2px;background:var(--salio)}
 .contab .tipo.ing:before{background:var(--entro)}
 .contab .tipo.inv:before{background:#cfc4b4}
+.contab .tipo.gris:before{background:#cfc4b4}
+.contab .mon.tachado{text-decoration:line-through;color:var(--suave);font-weight:500}
+.contab table.lista tr.borr td{background:#faf7f2}
 .contab .mon{font-weight:600}
 .contab .mon.mas{color:var(--entro)}
 .contab .mon small{display:block;font-weight:400;font-size:11px;color:var(--suave)}

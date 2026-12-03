@@ -29,6 +29,9 @@ export interface GastoContable {
   previsto?: number | null;
   previsto_moneda?: Moneda | null;
   mes_pasado_usd?: number | null;
+  /** Solo en los borrados */
+  borrado_por_nombre?: string | null;
+  borrado_cuando?: string | null;
 }
 
 export interface FilaSueldo {
@@ -82,6 +85,7 @@ export interface ResumenContable {
   dia: GastoContable[];
   compras: GastoContable[];
   otros?: GastoContable[];
+  borrados?: GastoContable[];
   ingresos?: { id: number; fecha: string; concepto: string; monto: number; moneda: Moneda; monto_usd: number; cuenta: string | null; nota: string | null; creado_por_nombre: string | null }[];
 }
 

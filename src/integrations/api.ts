@@ -1733,6 +1733,10 @@ export async function editarGastoContable(id: number, data: Record<string, unkno
 export async function borrarGastoContable(id: number) {
   return apiFetch(`/contabilidad/gastos/${id}`, { method: 'DELETE' });
 }
+/** Recuperar un gasto borrado (lo borrado queda guardado; solo Admin) */
+export async function recuperarGastoContable(id: number) {
+  return apiFetch(`/contabilidad/gastos/${id}/recuperar`, { method: 'POST' });
+}
 export async function getGastosMensualesLista() {
   return apiFetch('/contabilidad/mensuales');
 }
