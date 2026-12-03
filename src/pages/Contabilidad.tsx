@@ -1,7 +1,7 @@
 // Contabilidad: lo que vendiste, lo que gastaste y lo que te quedó en el mes.
 // Maqueta aprobada: maquetas/estilo-nuevo/panel-contabilidad.html (PC, teléfono y tablet).
 // Vista Admin (permiso "contabilidad") ve todo; vista Tienda (permiso "gastos_registrar") solo anota gastos.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Layout } from '@/components/Layout';
 import { getContabilidadResumen } from '@/integrations/api';
@@ -19,6 +19,16 @@ export default function Contabilidad() {
     return /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido) && pedido <= hoyCaracas().slice(0, 7) ? pedido : hoyCaracas().slice(0, 7);
   });
   const [foto, setFoto] = useState<string | null>(null);
+  // ¿Hay espacio para 4 cifras por fila? (tablet de pie con el menú cerrado)
+  const caja = useRef<HTMLDivElement>(null);
+  const [ancho, setAncho] = useState(false);
+  useEffect(() => {
+    const el = caja.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(([e]) => setAncho(e.contentRect.width >= 640));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const { data, isLoading, error } = useQuery<ResumenContable>({
     queryKey: ['contabilidad', mes],
     queryFn: () => getContabilidadResumen(mes),
@@ -31,7 +41,7 @@ export default function Contabilidad() {
 
   return (
     <Layout>
-      <div className={`contab${r && !admin ? ' tienda' : ''}`}>
+      <div ref={caja} className={`contab${r && !admin ? ' tienda' : ''}${ancho ? ' ancho' : ''}`}>
         <div className="cab">
           <div><span className="ceja">Finanzas</span><h1>Contabilidad</h1>
             <p>{admin || !r ? 'Lo que vendiste, lo que gastaste y lo que te quedó en el mes' : 'Anota aquí los gastos de la tienda'}</p></div>

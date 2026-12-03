@@ -144,7 +144,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                 <div className="i">
                   <div className="top1"><span className="nom">Margen de seguridad</span>
                     {ind.margen_seguridad != null && <span className={`est ${ind.margen_seguridad > 30 ? 'ok' : ind.margen_seguridad >= 10 ? 'pend' : 'mal'}`}>{ind.margen_seguridad > 30 ? 'Saludable' : ind.margen_seguridad >= 10 ? 'Ajustado' : 'En riesgo'}</span>}</div>
-                  <div className="val">{ind.margen_seguridad != null ? porcentaje(ind.margen_seguridad) : '—'}</div>
+                  <div className="val">{ind.margen_seguridad == null ? '—' : ind.margen_seguridad < 0 ? 'Sin margen' : porcentaje(ind.margen_seguridad)}</div>
                   <p>{ind.margen_seguridad != null && pe != null
                     ? (ind.margen_seguridad >= 0
                       ? `Las ventas podrían bajar ${porcentaje(ind.margen_seguridad)} (${usd(c.ventas - pe)}) y aún pagarías todo, contando la cuota del préstamo.`

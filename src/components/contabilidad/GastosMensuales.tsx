@@ -141,9 +141,9 @@ export default function GastosMensuales({ r, onCambio, onVerFoto, filasSueldos, 
 
   const accion = (g: GastoContable) => {
     if (cerrado) return <span className="cand" title="Mes cerrado">{Ico.candado}</span>;
-    if (g.estado === 'pagado') return <button type="button" className="icob" title={`Editar ${g.descripcion}`} onClick={() => abrirFila(g, 'editar')}>{Ico.lapiz}</button>;
+    if (g.estado === 'pagado') return <span className="accFila"><button type="button" className="icob" title={`Editar ${g.descripcion}`} onClick={() => abrirFila(g, 'editar')}>{Ico.lapiz}</button></span>;
     return (
-      <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+      <span className="accFila">
         <button type="button" className="btn peq" onClick={() => abrirFila(g, 'pagar')}>Marcar pagado</button>
         <button type="button" className="icob" title={`Editar ${g.descripcion}`} onClick={() => abrirFila(g, 'editar')}>{Ico.lapiz}</button>
       </span>
@@ -239,7 +239,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto, filasSueldos, 
           <>
             <CampoMonto moneda={moneda} setMoneda={setMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa
               etiqueta={modo === 'pagar' || fila.estado === 'pagado' ? 'Monto pagado' : `Monto de ${nombre}`}
-              placeholder={variable && modo === 'pagar' ? 'Escribe el monto real de este mes' : undefined} />
+              placeholder={variable && modo === 'pagar' ? 'Monto real del mes' : undefined} />
             <div className="fila">
               {(modo === 'pagar' || fila.estado === 'pagado')
                 ? <div className="campo"><label>Fecha del pago</label><input type="date" value={fecha} min={`${r.mes}-01`} max={`${r.mes}-31`} onChange={(e) => setFecha(e.target.value)} /></div>
@@ -268,9 +268,9 @@ export default function GastosMensuales({ r, onCambio, onVerFoto, filasSueldos, 
               </div>
             )}
             <div className="fila" style={{ marginTop: 10 }}>
-              {modo === 'editar'
-                ? <div className="campo"><label>Monto previsto</label><input inputMode="decimal" value={previsto} disabled={variable} onChange={(e) => setPrevisto(e.target.value)} placeholder={variable ? 'Variable' : '0,00'} /></div>
-                : <div />}
+              {modo === 'editar' && (
+                <div className="campo"><label>Monto previsto</label><input inputMode="decimal" value={previsto} disabled={variable} onChange={(e) => setPrevisto(e.target.value)} placeholder={variable ? 'Variable' : '0,00'} /></div>
+              )}
               <div className="campo"><label>Se paga cerca del día</label><input inputMode="numeric" value={diaPago} onChange={(e) => setDiaPago(e.target.value.replace(/\D/g, '').slice(0, 2))} placeholder="Ej.: 5" /></div>
             </div>
             {grupo !== 'Préstamo' && (
