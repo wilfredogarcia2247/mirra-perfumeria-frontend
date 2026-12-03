@@ -7,6 +7,7 @@ import {
   nombreCuenta, nombreMesSolo, numeroTexto, usd, usd2,
 } from './formato';
 import { BotonFoto, CampoCuenta, CampoFoto, CampoMonto, Ico, Lado } from './partes';
+import { useSueldos } from './Sueldos';
 
 export const GRUPOS = ['Alquiler', 'Servicios', 'Redes y publicidad', 'Impuestos y tasas', 'Contador', 'Página web', 'Préstamo', 'Otros'];
 
@@ -16,11 +17,13 @@ interface Props {
   r: ResumenContable;
   onCambio: () => void;
   onVerFoto: (url: string) => void;
-  filasSueldos?: React.ReactNode;
-  cuentaSueldos?: { pagados: boolean; previsto: number; pagado: number } | null;
 }
 
-export default function GastosMensuales({ r, onCambio, onVerFoto, filasSueldos, cuentaSueldos }: Props) {
+export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
+  // Sueldos semanales: su propia fila (se abre en semanas) y sus formularios
+  const sueldos = useSueldos({ r, onCambio, onVerFoto });
+  const filasSueldos = sueldos.filas;
+  const cuentaSueldos = sueldos.cuenta;
   const lista = r.mensuales || [];
   const normales = lista.filter((g) => g.categoria !== 'prestamo');
   const prestamos = lista.filter((g) => g.categoria === 'prestamo');
@@ -178,7 +181,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto, filasSueldos, 
       <table className="lista">
         <thead><tr><th>Gasto</th><th>Tipo</th><th className="num">Previsto</th><th className="num">Pagado</th><th>Salió de</th><th>Estado</th><th>Factura</th><th /></tr></thead>
         <tbody className="fijos">
-          {normales.length === 0 && !filasSueldos && (
+          {normales.length === 0 && (
             <tr><td colSpan={8} className="vacio">Aún no hay gastos mensuales. Toca <b>"+ Agregar gasto mensual"</b> para armar la lista una sola vez: desde ahí se copia sola cada mes.</td></tr>
           )}
           {normales.map((g) => (
@@ -287,6 +290,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto, filasSueldos, 
           </div>
         )}
       </Lado>
+      {sueldos.formularios}
     </div>
   );
 }
