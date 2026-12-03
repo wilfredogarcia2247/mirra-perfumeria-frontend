@@ -173,23 +173,19 @@ export default function Formulas() {
     setTimeout(scrollToBottom, 100);
   }
 
-  // Recalcular costo y precio estimado cuando cambian componentes o catálogo de productos
+  // Recalcular el costo cuando cambian componentes o catálogo de productos.
+  // El precio de venta NO se toca solo: lo decide el dueño (2026-12-03).
   useEffect(() => {
     async function recalc() {
       try {
         let totalCost = 0;
-        let totalPriceFromComponents = 0;
         for (const c of componentes) {
           const qty = Number(c.cantidad || 0);
           if (!c.materia_prima_id || qty <= 0) continue;
           const mat = productos.find((p) => Number(p.id) === Number(c.materia_prima_id));
           const unitCost = Number(mat?.costo ?? mat?.cost ?? mat?.costo_promedio ?? 0) || 0;
-          const unitPrice = Number(mat?.precio_venta ?? mat?.price ?? 0) || 0;
           totalCost += unitCost * qty;
-          totalPriceFromComponents += unitPrice * qty;
         }
-        // Si el precio a partir de componentes es 0, aplicamos un multiplicador por defecto (x2)
-        const estimatedPrice = totalPriceFromComponents > 0 ? totalPriceFromComponents : (totalCost > 0 ? totalCost * 2 : 0);
         // actualizar computedCosto siempre para mostrar preview
         setComputedCosto(totalCost);
 
@@ -199,9 +195,8 @@ export default function Formulas() {
           return;
         }
 
-        // actualizar costo y precio automáticamente (siempre se recalculan al cambiar componentes/productos)
+        // actualizar el costo (si el tamaño está en Contabilidad → Costo por frasco, el servidor guarda ese)
         setCosto(totalCost > 0 ? Number(totalCost) : 0);
-        setPrecioVenta(estimatedPrice > 0 ? Number(estimatedPrice) : 0);
       } catch (e) {
         // noop
       }
@@ -263,6 +258,7 @@ export default function Formulas() {
       if (!c.cantidad || Number(c.cantidad) <= 0) return toast.error(`Ingrese cantidad válida en fila ${i + 1}`);
       if (!c.unidad || c.unidad.trim() === '') return toast.error(`Ingrese unidad en fila ${i + 1}`);
     }
+    if (!(Number(precioVenta) > 0)) return toast.error('Escribe el precio de venta');
 
     setSubmitting(true);
     try {
@@ -968,7 +964,7 @@ export default function Formulas() {
                       className="w-full pl-8"
                       type="number"
                       step="0.01"
-                      value={String(precioVenta ?? 0)}
+                      value={precioVenta ? String(precioVenta) : ''}
                       onChange={(e) => {
                         const v = e.target.value;
                         const n = v === '' ? 0 : Number(v);
