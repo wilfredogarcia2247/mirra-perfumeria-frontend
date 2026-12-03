@@ -361,6 +361,19 @@ export async function updateFormulasByLike(q: string, precio_venta: number) {
   });
 }
 
+// Precio por tamaño (lee el tamaño del nombre: "30ml", "30 ml"…). Sin ml: lista de tamaños con cuántas presentaciones.
+export async function getFormulasPorTamano(ml?: number) {
+  return apiFetch(`/formulas/por-tamano${ml != null ? `?ml=${encodeURIComponent(String(ml))}` : ''}`);
+}
+export async function updatePrecioPorTamano(ml: number, precio_venta: number) {
+  return apiFetch(`/formulas/por-tamano`, { method: 'PATCH', body: JSON.stringify({ ml, precio_venta }) });
+}
+
+/** Activa o inactiva todas las presentaciones de un tamaño (inactivar lo quita de la tienda en todos los perfumes). */
+export async function setActivoPorTamano(ml: number, activo: boolean) {
+  return apiFetch(`/formulas/por-tamano/activo`, { method: 'PATCH', body: JSON.stringify({ ml, activo }) });
+}
+
 // Activar o inactivar fórmulas en masa por coincidencia parcial de nombre (PATCH /api/formulas/by-like/set-active)
 export async function setActiveFormulasByLike(q: string, activo: boolean) {
   if (!q || String(q).trim() === '') throw new Error('q requerido');
@@ -1715,6 +1728,97 @@ export async function uploadImage(file: File) {
 }
 
 export { apiFetch, API_URL, getToken };
+
+// ---------------------------------------------------------------------------
+// Contabilidad (gastos y resultado del mes). Ver backend routes/contabilidad.js
+// ---------------------------------------------------------------------------
+const jsonBody = (data: unknown) => JSON.stringify(data ?? {});
+
+export async function getContabilidadResumen(mes: string) {
+  return apiFetch(`/contabilidad/resumen?mes=${encodeURIComponent(mes)}`);
+}
+export async function crearGastoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/gastos', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarGastoContable(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/gastos/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function borrarGastoContable(id: number) {
+  return apiFetch(`/contabilidad/gastos/${id}`, { method: 'DELETE' });
+}
+/** Recuperar un gasto borrado (lo borrado queda guardado; solo Admin) */
+export async function recuperarGastoContable(id: number) {
+  return apiFetch(`/contabilidad/gastos/${id}/recuperar`, { method: 'POST' });
+}
+export async function getGastosMensualesLista() {
+  return apiFetch('/contabilidad/mensuales');
+}
+export async function crearGastoMensual(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/mensuales', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarGastoMensual(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/mensuales/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function quitarGastoMensual(id: number, desdeMes: string) {
+  return apiFetch(`/contabilidad/mensuales/${id}?mes=${encodeURIComponent(desdeMes)}`, { method: 'DELETE' });
+}
+export async function getEmpleadosContables() {
+  return apiFetch('/contabilidad/empleados');
+}
+export async function crearEmpleadoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/empleados', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarEmpleadoContable(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/empleados/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function pagarSueldoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/sueldos', { method: 'POST', body: jsonBody(data) });
+}
+export async function borrarSueldoContable(id: number) {
+  return apiFetch(`/contabilidad/sueldos/${id}`, { method: 'DELETE' });
+}
+export async function crearIngresoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/ingresos', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarIngresoContable(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/ingresos/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function borrarIngresoContable(id: number) {
+  return apiFetch(`/contabilidad/ingresos/${id}`, { method: 'DELETE' });
+}
+export async function getConfigContable() {
+  return apiFetch('/contabilidad/config');
+}
+export async function guardarConfigContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/config', { method: 'PUT', body: jsonBody(data) });
+}
+/** Costo por frasco: datos (tasa de pesos, precios, receta) y costo de cada tamaño. Solo Admin. */
+export async function getCostosFrasco() {
+  return apiFetch('/contabilidad/costos');
+}
+/** Guarda los datos y pone el costo en todas las presentaciones de cada tamaño. */
+export async function guardarCostosFrasco(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/costos', { method: 'PUT', body: jsonBody(data) });
+}
+export async function cerrarMesContable(mes: string) {
+  return apiFetch(`/contabilidad/meses/${mes}/cerrar`, { method: 'POST' });
+}
+export async function reabrirMesContable(mes: string) {
+  return apiFetch(`/contabilidad/meses/${mes}/reabrir`, { method: 'POST' });
+}
+/** Sube la foto de una factura; devuelve { key, url }. */
+export async function subirFotoContable(file: File): Promise<{ key: string; url: string }> {
+  const formData = new FormData();
+  formData.append('foto', file);
+  const token = getToken();
+  const res = await fetch(`${API_URL}/contabilidad/fotos`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  if (!res.ok) throw new Error((await res.text()) || 'No se pudo subir la foto');
+  return res.json();
+}
 
 // WhatsApp: la página ya NO habla directo con WAHA ni lleva su clave (quedaba a la vista
 // de cualquiera). Todo pasa por nuestro servidor, que exige sesión y tiene el interruptor WAHA_ACTIVO.

@@ -1,4 +1,4 @@
-import { Home, Package, Users, Warehouse, FlaskConical, Building2, CreditCard, Receipt, LogOut, Layers, Award, BarChart3, Megaphone, Star, TicketPercent, Store, Percent, Bell } from "lucide-react";
+import { Home, Package, Users, Warehouse, FlaskConical, Building2, CreditCard, Receipt, Calculator, LogOut, Layers, Award, BarChart3, Megaphone, Star, TicketPercent, Store, Percent, Bell } from "lucide-react";
 import { useLocation } from 'react-router-dom';
 import React, { useEffect } from 'react';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -29,6 +29,8 @@ interface MenuItem {
   url: string;
   icon: React.ElementType;
   module: ModuleKey;
+  /** Otras claves que también muestran la opción (basta una) */
+  otras?: ModuleKey[];
 }
 
 interface MenuGroup {
@@ -65,6 +67,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { title: "Tasas de cambio", url: "/tasas-cambio", icon: CreditCard, module: 'tasas_cambio' },
       { title: "Bancos", url: "/bancos", icon: Building2, module: 'bancos' },
+      { title: "Contabilidad", url: "/contabilidad", icon: Calculator, module: 'contabilidad', otras: ['gastos_registrar'] },
     ],
   },
   {
@@ -170,7 +173,7 @@ export function AppSidebar() {
     if (isInfluencer) return item.module === 'influencer';
     if (item.module === 'influencer') return false; // solo el influencer ve "Mis métricas"
     if (isAdmin) return true;                        // el admin ve todo
-    return hasPermission(item.module);               // los demás, según su permiso
+    return hasPermission(item.module) || (item.otras || []).some((k) => hasPermission(k)); // los demás, según su permiso
   };
 
   return (
