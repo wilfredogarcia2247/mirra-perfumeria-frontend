@@ -120,11 +120,11 @@ export function numeroTexto(n: number | null | undefined, dec = 2): string {
   if (n == null || Number.isNaN(Number(n))) return '';
   return Number(n).toLocaleString('es-VE', { minimumFractionDigits: 0, maximumFractionDigits: dec });
 }
-/** "1.234,5" o "1234.5" → 1234.5 */
+/** "1.234,5" o "1234.5" → 1234.5; "5.000" (punto de miles, como lo escribe numeroTexto) → 5000 */
 export function leerNumero(txt: string): number {
   const t = String(txt || '').trim().replace(/\s/g, '');
   if (!t) return NaN;
-  const normal = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+  const normal = t.includes(',') || /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t;
   return Number(normal);
 }
 export function porcentaje(n: number | null | undefined): string {

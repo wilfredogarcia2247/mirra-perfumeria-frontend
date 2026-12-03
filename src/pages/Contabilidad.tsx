@@ -11,6 +11,7 @@ import DiaADia from '@/components/contabilidad/DiaADia';
 import Movimientos from '@/components/contabilidad/Movimientos';
 import CerrarMes from '@/components/contabilidad/CerrarMes';
 import Descargar from '@/components/contabilidad/Descargar';
+import CostoFrasco from '@/components/contabilidad/CostoFrasco';
 import FormRegistro, { PedidoRegistro } from '@/components/contabilidad/FormRegistro';
 import { Caja, Ico } from '@/components/contabilidad/partes';
 import { ResumenContable, hoyCaracas, mensajeError, mesAnterior, mesSiguiente, nombreMes } from '@/components/contabilidad/formato';
@@ -25,6 +26,7 @@ export default function Contabilidad() {
   });
   const [foto, setFoto] = useState<string | null>(null);
   const [registro, setRegistro] = useState<PedidoRegistro | null>(null);
+  const [verCostos, setVerCostos] = useState(false);
   // ¿Hay espacio para 4 cifras por fila? (tablet de pie con el menú cerrado)
   const caja = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(false);
@@ -60,6 +62,7 @@ export default function Contabilidad() {
               </div>
             )}
             {admin && r && <Descargar r={r} />}
+            {admin && r && <button type="button" className="btn sec" onClick={() => setVerCostos(true)}>Costo por frasco</button>}
             {admin && r && <CerrarMes r={r} onCambio={recargar} />}
             {admin && !r?.cerrado && (
               <button type="button" className="btn sec" onClick={() => setRegistro({ tipo: 'ingreso' })}>{Ico.mas}Otro ingreso</button>
@@ -97,6 +100,8 @@ export default function Contabilidad() {
             <FormRegistro r={r} pedido={registro} onCerrar={() => setRegistro(null)} onCambio={recargar} />
           </>
         )}
+
+        {admin && <CostoFrasco abierto={verCostos} onCerrar={() => setVerCostos(false)} onCambio={recargar} />}
 
         <Caja abierta={!!foto} onCerrar={() => setFoto(null)}>
           {foto ? <img className="fotoGrande" src={foto} alt="Factura o recibo" onClick={() => setFoto(null)} /> : null}

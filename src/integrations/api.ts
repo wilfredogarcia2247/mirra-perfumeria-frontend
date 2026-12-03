@@ -1779,6 +1779,14 @@ export async function getConfigContable() {
 export async function guardarConfigContable(data: Record<string, unknown>) {
   return apiFetch('/contabilidad/config', { method: 'PUT', body: jsonBody(data) });
 }
+/** Costo por frasco: datos (tasa de pesos, precios, receta) y costo de cada tamaño. Solo Admin. */
+export async function getCostosFrasco() {
+  return apiFetch('/contabilidad/costos');
+}
+/** Guarda los datos y pone el costo en todas las presentaciones de cada tamaño. */
+export async function guardarCostosFrasco(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/costos', { method: 'PUT', body: jsonBody(data) });
+}
 export async function cerrarMesContable(mes: string) {
   return apiFetch(`/contabilidad/meses/${mes}/cerrar`, { method: 'POST' });
 }

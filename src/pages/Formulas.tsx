@@ -956,6 +956,9 @@ export default function Formulas() {
                   <p className="text-xs text-muted-foreground">
                     Calculado: <span className="font-medium">${computedCosto.toFixed(2)}</span>
                   </p>
+                  <p className="text-xs text-muted-foreground">
+                    Si el tamaño está en Contabilidad → Costo por frasco, al guardar se usa ese costo.
+                  </p>
                 </div>
 
                 <div className="space-y-2">

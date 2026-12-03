@@ -379,3 +379,25 @@
 .contab .fotoPrev span{flex:1;font-size:12.5px;color:var(--suave)}
 .contab .vista .fotoGrande{max-width:min(92vw,720px);max-height:86vh;border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.3);background:#fff}
 .contab .accFila{display:flex;gap:4px;align-items:center;justify-content:flex-end}
+
+/* Costo por frasco (panel lateral) */
+.contab .cfTasa,.contab .cfRes,.contab .cfSec{flex-shrink:0}
+.contab .cfTasa input{height:52px;font-size:22px;font-weight:600;background:#fffaf0;border-color:var(--dorado)}
+.contab .cfRes{border:1px solid var(--linea);border-radius:12px;overflow:hidden;background:var(--blanco)}
+.contab .cfResCab,.contab .cfResFila{display:grid;grid-template-columns:1fr 76px 64px;gap:8px;align-items:center;padding:9px 12px}
+.contab .cfResCab{background:var(--crema);font-size:11px;font-weight:600;color:var(--suave);text-transform:uppercase;letter-spacing:.04em}
+.contab .cfResCab span+span,.contab .cfResFila span+span{text-align:right}
+.contab .cfResFila{border-top:1px solid var(--linea);font-size:13.5px}
+.contab .cfResFila small{display:block;font-size:11px;color:var(--suave);font-weight:400}
+.contab .cfResFila .usdt{font-weight:700;font-size:15px}
+.contab .cfSec{border:1px solid var(--linea);border-radius:12px;background:var(--blanco);padding:0 14px}
+.contab .cfSec summary{cursor:pointer;padding:13px 0;font-weight:600;font-size:14px}
+.contab .cfSec[open]{padding-bottom:14px}
+.contab .cfSec[open] summary{margin-bottom:4px}
+.contab .cfSec .campo{margin-bottom:12px}
+.contab .cfCaja{border:1px solid var(--linea);border-radius:10px;padding:12px 12px 8px;margin-bottom:10px;background:var(--fondo)}
+.contab .cfCaja .campo{margin-bottom:8px}
+.contab .cf3{grid-template-columns:1fr 1fr 1fr}
+.contab .cfCheck{display:flex;align-items:center;gap:8px;font-size:12.5px;margin:2px 0 6px}
+.contab .cfCheck input{width:18px;height:18px}
+.contab .cfQuitar{border:0;background:none;color:var(--mal);font:500 12px Montserrat,sans-serif;padding:4px 0;cursor:pointer}
