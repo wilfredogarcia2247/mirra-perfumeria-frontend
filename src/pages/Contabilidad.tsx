@@ -9,6 +9,7 @@ import Cifras from '@/components/contabilidad/Cifras';
 import GastosMensuales from '@/components/contabilidad/GastosMensuales';
 import DiaADia from '@/components/contabilidad/DiaADia';
 import Movimientos from '@/components/contabilidad/Movimientos';
+import CerrarMes from '@/components/contabilidad/CerrarMes';
 import FormRegistro, { PedidoRegistro } from '@/components/contabilidad/FormRegistro';
 import { Caja, Ico } from '@/components/contabilidad/partes';
 import { ResumenContable, hoyCaracas, mensajeError, mesAnterior, mesSiguiente, nombreMes } from '@/components/contabilidad/formato';
@@ -53,10 +54,11 @@ export default function Contabilidad() {
             {admin && (
               <div className="mes">
                 <button type="button" aria-label="Mes anterior" onClick={() => setMes(mesAnterior(mes))}>‹</button>
-                <b><span>{nombreMes(mes)}</span> <small className={r?.cerrado ? 'cerr' : ''}>{r?.cerrado ? 'Cerrado' : 'Abierto'}</small></b>
+                <b><span>{nombreMes(mes)}</span> <small className={r?.cerrado ? 'cerr' : ''}>{r?.cerrado ? '🔒 Cerrado' : mes === esteMes ? 'En curso' : 'Abierto'}</small></b>
                 <button type="button" aria-label="Mes siguiente" disabled={mes >= esteMes} onClick={() => setMes(mesSiguiente(mes))}>›</button>
               </div>
             )}
+            {admin && r && <CerrarMes r={r} onCambio={recargar} />}
             {admin && !r?.cerrado && (
               <button type="button" className="btn sec" onClick={() => setRegistro({ tipo: 'ingreso' })}>{Ico.mas}Otro ingreso</button>
             )}
