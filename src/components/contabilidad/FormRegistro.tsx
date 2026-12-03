@@ -5,8 +5,16 @@ import { toast } from 'sonner';
 import {
   borrarGastoContable, borrarIngresoContable, crearGastoContable, crearIngresoContable, editarGastoContable, editarIngresoContable,
 } from '@/integrations/api';
-import { GastoContable, Moneda, ResumenContable, fechaParaMes, leerNumero, mensajeError, numeroTexto } from './formato';
+import { GastoContable, Moneda, ResumenContable, fechaParaMes, leerNumero, mensajeError, nombreMes, numeroTexto } from './formato';
 import { CampoCuenta, CampoFoto, CampoMonto, Lado } from './partes';
+
+// La tienda puede anotar gastos de hasta una semana atrás (el servidor revisa lo mismo)
+const DIAS_ATRAS_TIENDA = 7;
+function restarDias(f: string, n: number): string {
+  const d = new Date(`${f}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0, 10);
+}
 
 type Ingreso = NonNullable<ResumenContable['ingresos']>[number];
 export interface PedidoRegistro {
@@ -73,7 +81,7 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
     setFotoKey(g?.foto_key || null);
     setFotoUrl(g?.foto_url || null);
     setTasa(numeroTexto(g?.tasa || r.tasa, 4));
-    setFecha(g?.fecha || i?.fecha || fechaParaMes(r.mes, r.hoy));
+    setFecha(g?.fecha || i?.fecha || (admin ? fechaParaMes(r.mes, r.hoy) : r.hoy));
     setCuenta((g?.cuenta ?? i?.cuenta) || '');
     if (i) {
       const conocido = CONCEPTOS.includes(i.concepto);
@@ -110,7 +118,8 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
         .filter(Boolean).join(' · ');
       const base: Record<string, unknown> = { monto: m, moneda, cuenta, nota: notaFinal };
       if (admin && moneda === 'BS' && t > 0) base.tasa = t;
-      if (admin) base.fecha = fecha;
+      if (!fecha) throw new Error('Elige la fecha');
+      base.fecha = fecha;
       if (esIngreso) {
         const conc = concepto === 'Otro' ? descripcion.trim() : concepto;
         if (!conc) throw new Error('Escribe de qué es el ingreso');
@@ -124,7 +133,9 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
         if (pedido?.gasto) await editarGastoContable(pedido.gasto.id, datos);
         else await crearGastoContable(datos);
       }
-      toast.success(editando ? 'Cambios guardados' : esIngreso ? 'Ingreso registrado' : 'Gasto anotado');
+      // Si la fecha es de otro mes, avisar dónde quedó (la lista muestra solo el mes abierto en pantalla)
+      const otroMes = fecha.slice(0, 7) !== r.mes ? ` en ${nombreMes(fecha.slice(0, 7))}` : '';
+      toast.success(editando ? 'Cambios guardados' : (esIngreso ? 'Ingreso registrado' : 'Gasto anotado') + otroMes);
       onCerrar();
       onCambio();
     } catch (e) {
@@ -205,7 +216,7 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
         <div className="campo"><label>Fecha</label>
           {admin
             ? <input type="date" value={fecha} min={`${r.mes}-01`} max={`${r.mes}-31`} onChange={(e) => setFecha(e.target.value)} />
-            : <input value="Hoy" disabled />}
+            : <input type="date" value={fecha} min={restarDias(r.hoy, DIAS_ATRAS_TIENDA)} max={r.hoy} onChange={(e) => setFecha(e.target.value)} />}
         </div>
         <CampoCuenta cuentas={r.cuentas} moneda={moneda} valor={cuenta} setValor={setCuenta} etiqueta={esIngreso ? 'Entró a' : 'Salió de'} />
       </div>
