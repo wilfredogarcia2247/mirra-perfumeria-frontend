@@ -1,0 +1,73 @@
+// Contabilidad: lo que vendiste, lo que gastaste y lo que te quedó en el mes.
+// Maqueta aprobada: maquetas/estilo-nuevo/panel-contabilidad.html (PC, teléfono y tablet).
+// Vista Admin (permiso "contabilidad") ve todo; vista Tienda (permiso "gastos_registrar") solo anota gastos.
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Layout } from '@/components/Layout';
+import { getContabilidadResumen } from '@/integrations/api';
+import Cifras from '@/components/contabilidad/Cifras';
+import GastosMensuales from '@/components/contabilidad/GastosMensuales';
+import { Caja } from '@/components/contabilidad/partes';
+import { ResumenContable, hoyCaracas, mensajeError, mesAnterior, mesSiguiente, nombreMes } from '@/components/contabilidad/formato';
+import './contabilidad.css';
+
+export default function Contabilidad() {
+  const queryClient = useQueryClient();
+  // Mes inicial: el de la dirección (?mes=AAAA-MM) o el actual
+  const [mes, setMes] = useState(() => {
+    const pedido = new URLSearchParams(window.location.search).get('mes') || '';
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido) && pedido <= hoyCaracas().slice(0, 7) ? pedido : hoyCaracas().slice(0, 7);
+  });
+  const [foto, setFoto] = useState<string | null>(null);
+  const { data, isLoading, error } = useQuery<ResumenContable>({
+    queryKey: ['contabilidad', mes],
+    queryFn: () => getContabilidadResumen(mes),
+    staleTime: 30_000,
+  });
+  const recargar = () => queryClient.invalidateQueries({ queryKey: ['contabilidad'] });
+  const r = data;
+  const admin = r?.vista === 'admin';
+  const esteMes = hoyCaracas().slice(0, 7);
+
+  return (
+    <Layout>
+      <div className={`contab${r && !admin ? ' tienda' : ''}`}>
+        <div className="cab">
+          <div><span className="ceja">Finanzas</span><h1>Contabilidad</h1>
+            <p>{admin || !r ? 'Lo que vendiste, lo que gastaste y lo que te quedó en el mes' : 'Anota aquí los gastos de la tienda'}</p></div>
+          <div className="acciones">
+            {admin && (
+              <div className="mes">
+                <button type="button" aria-label="Mes anterior" onClick={() => setMes(mesAnterior(mes))}>‹</button>
+                <b><span>{nombreMes(mes)}</span> <small className={r?.cerrado ? 'cerr' : ''}>{r?.cerrado ? 'Cerrado' : 'Abierto'}</small></b>
+                <button type="button" aria-label="Mes siguiente" disabled={mes >= esteMes} onClick={() => setMes(mesSiguiente(mes))}>›</button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {isLoading && <div className="cargando">Cargando el mes…</div>}
+        {error && <div className="tarjeta panel"><b>No se pudo cargar la contabilidad.</b><p className="sub" style={{ margin: 0 }}>{mensajeError(error)}</p></div>}
+
+        {r && !admin && (
+          <div className="tarjeta panel" style={{ marginBottom: 14 }}>
+            <h2>Gastos que registraste</h2>
+            <p className="sub" style={{ margin: 0 }}>Aquí anotarás envíos MRW, papelería, agua, otros y compras de mercancía, con la foto del recibo.
+              Puedes corregir o borrar <b>solo lo del mismo día</b>; después, solo el Admin.</p>
+          </div>
+        )}
+
+        {r && admin && r.cifras && (
+          <>
+            <Cifras r={r} />
+            <GastosMensuales r={r} onCambio={recargar} onVerFoto={setFoto} />
+          </>
+        )}
+
+        <Caja abierta={!!foto} onCerrar={() => setFoto(null)}>
+          {foto ? <img className="fotoGrande" src={foto} alt="Factura o recibo" onClick={() => setFoto(null)} /> : null}
+        </Caja>
+      </div>
+    </Layout>
+  );
+}

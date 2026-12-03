@@ -5,6 +5,8 @@ import { usePermissions } from '@/hooks/use-permissions';
 
 type Props = {
   moduleKey: string;
+  /** Otras claves que también dan entrada (basta una) */
+  otrasClaves?: string[];
   fallbackPath?: string;
 };
 
@@ -40,7 +42,7 @@ function SinAcceso() {
   );
 }
 
-export default function ModuleProtectedRoute({ moduleKey }: Props) {
+export default function ModuleProtectedRoute({ moduleKey, otrasClaves }: Props) {
   const { isAuthenticated, token, userId } = useAuth();
   const location = useLocation();
   const { hasPermission, loadUserPermissions } = usePermissions();
@@ -70,7 +72,7 @@ export default function ModuleProtectedRoute({ moduleKey }: Props) {
   if (isAdmin) return <Outlet />;
 
   // Con permiso (guardado o recién pedido) se entra sin esperar
-  if (hasPermission(moduleKey)) return <Outlet />;
+  if (hasPermission(moduleKey) || (otrasClaves || []).some((k) => hasPermission(k))) return <Outlet />;
 
   // Sin permiso en lo guardado: esperar la respuesta del servidor antes de negar (evita falsos "sin acceso")
   if (!ready) {

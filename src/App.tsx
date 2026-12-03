@@ -32,6 +32,7 @@ const TasasCambio = cargarAparte(() => import("./pages/TasasCambio"));
 const Usuarios = cargarAparte(() => import("./pages/Usuarios"));
 const Contactos = cargarAparte(() => import("./pages/Contactos"));
 const Bancos = cargarAparte(() => import("./pages/Bancos"));
+const Contabilidad = cargarAparte(() => import("./pages/Contabilidad"));
 const Marcas = cargarAparte(() => import("./pages/Marcas"));
 const Pagos = cargarAparte(() => import("./pages/Pagos"));
 const Almacenes = cargarAparte(() => import("./pages/Almacenes"));
@@ -158,6 +159,11 @@ const App = () => (
 
             <Route element={<ModuleProtectedRoute moduleKey="bancos" />}>
               <Route path="/bancos" element={<Bancos />} />
+            </Route>
+
+            {/* Contabilidad: entra el Admin (ver todo) y la tienda (solo registra gastos) */}
+            <Route element={<ModuleProtectedRoute moduleKey="contabilidad" otrasClaves={['gastos_registrar']} />}>
+              <Route path="/contabilidad" element={<Contabilidad />} />
             </Route>
 
             <Route element={<ModuleProtectedRoute moduleKey="categorias" />}>

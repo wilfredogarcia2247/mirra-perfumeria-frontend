@@ -1716,6 +1716,82 @@ export async function uploadImage(file: File) {
 
 export { apiFetch, API_URL, getToken };
 
+// ---------------------------------------------------------------------------
+// Contabilidad (gastos y resultado del mes). Ver backend routes/contabilidad.js
+// ---------------------------------------------------------------------------
+const jsonBody = (data: unknown) => JSON.stringify(data ?? {});
+
+export async function getContabilidadResumen(mes: string) {
+  return apiFetch(`/contabilidad/resumen?mes=${encodeURIComponent(mes)}`);
+}
+export async function crearGastoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/gastos', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarGastoContable(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/gastos/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function borrarGastoContable(id: number) {
+  return apiFetch(`/contabilidad/gastos/${id}`, { method: 'DELETE' });
+}
+export async function getGastosMensualesLista() {
+  return apiFetch('/contabilidad/mensuales');
+}
+export async function crearGastoMensual(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/mensuales', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarGastoMensual(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/mensuales/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function quitarGastoMensual(id: number, desdeMes: string) {
+  return apiFetch(`/contabilidad/mensuales/${id}?mes=${encodeURIComponent(desdeMes)}`, { method: 'DELETE' });
+}
+export async function getEmpleadosContables() {
+  return apiFetch('/contabilidad/empleados');
+}
+export async function crearEmpleadoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/empleados', { method: 'POST', body: jsonBody(data) });
+}
+export async function editarEmpleadoContable(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/empleados/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
+export async function pagarSueldoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/sueldos', { method: 'POST', body: jsonBody(data) });
+}
+export async function borrarSueldoContable(id: number) {
+  return apiFetch(`/contabilidad/sueldos/${id}`, { method: 'DELETE' });
+}
+export async function crearIngresoContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/ingresos', { method: 'POST', body: jsonBody(data) });
+}
+export async function borrarIngresoContable(id: number) {
+  return apiFetch(`/contabilidad/ingresos/${id}`, { method: 'DELETE' });
+}
+export async function getConfigContable() {
+  return apiFetch('/contabilidad/config');
+}
+export async function guardarConfigContable(data: Record<string, unknown>) {
+  return apiFetch('/contabilidad/config', { method: 'PUT', body: jsonBody(data) });
+}
+export async function cerrarMesContable(mes: string) {
+  return apiFetch(`/contabilidad/meses/${mes}/cerrar`, { method: 'POST' });
+}
+export async function reabrirMesContable(mes: string) {
+  return apiFetch(`/contabilidad/meses/${mes}/reabrir`, { method: 'POST' });
+}
+/** Sube la foto de una factura; devuelve { key, url }. */
+export async function subirFotoContable(file: File): Promise<{ key: string; url: string }> {
+  const formData = new FormData();
+  formData.append('foto', file);
+  const token = getToken();
+  const res = await fetch(`${API_URL}/contabilidad/fotos`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  if (!res.ok) throw new Error((await res.text()) || 'No se pudo subir la foto');
+  return res.json();
+}
+
 // WhatsApp: la página ya NO habla directo con WAHA ni lleva su clave (quedaba a la vista
 // de cualquiera). Todo pasa por nuestro servidor, que exige sesión y tiene el interruptor WAHA_ACTIVO.
 
