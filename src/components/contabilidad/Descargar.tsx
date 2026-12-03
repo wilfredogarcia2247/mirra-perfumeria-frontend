@@ -15,6 +15,12 @@ function nombreArchivo(r: ResumenContable, ext: string) {
   const [y] = r.mes.split('-');
   return `Mirra-contabilidad-${nombreMesSolo(r.mes)}-${y}.${ext}`;
 }
+/** ¿Hay préstamo? (total cargado, cuota, abonos o una cuota en la lista mensual) */
+function hayPrestamo(r: ResumenContable): boolean {
+  const p = r.indicadores?.prestamo;
+  return !!(p && (p.total > 0 || p.cuota > 0 || p.abonado > 0)) || (r.cifras?.prestamo_pagado || 0) > 0
+    || (r.mensuales || []).some((g) => g.categoria === 'prestamo');
+}
 const fechaTxt = (f: string | null | undefined) => (f ? f.split('-').reverse().join('/') : '');
 /** Fecha de verdad para Excel (se puede ordenar y filtrar) */
 const fechaXls = (f: string | null | undefined) => {
@@ -34,6 +40,7 @@ export async function armarExcel(r: ResumenContable) {
   wb.created = new Date();
   const c = r.cifras;
   const ind = r.indicadores;
+  const prestamo = hayPrestamo(r);
   const cuenta = (id: string | null | undefined) => (id ? nombreCuenta(r.cuentas, id) : '');
   const DOLAR = '"$"#,##0.00';
   const NUM = '#,##0.00';
@@ -89,8 +96,10 @@ export async function armarExcel(r: ResumenContable) {
     linea('     Regalías (costo)', c.gastos_detalle.regalias);
     linea('     Comisiones de influencers', c.gastos_detalle.comisiones);
     linea('= Te quedó', c.te_quedo, '', true);
-    linea('− Cuota del préstamo pagada', c.prestamo_pagado);
-    linea('= Te quedó después del préstamo', c.te_quedo_con_prestamo, '', true);
+    if (prestamo) {
+      linea('− Cuota del préstamo pagada', c.prestamo_pagado);
+      linea('= Te quedó después del préstamo', c.te_quedo_con_prestamo, '', true);
+    }
     res.addRow([]);
     linea('Pendiente por pagar (mensuales y sueldos)', c.pendiente_por_pagar);
     linea('Compras de mercancía (van al inventario, no restan)', c.compras_mercancia);
@@ -199,6 +208,7 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (x) => ({ '&': '&
 export function htmlResumen(r: ResumenContable): string {
   const c = r.cifras;
   const ind = r.indicadores;
+  const prestamo = hayPrestamo(r);
   const mes = nombreMes(r.mes);
   const fila = (a: string, b: string, cls = '') => `<tr class="${cls}"><td>${a}</td><td class="n">${b}</td></tr>`;
   const pasos = c ? [
@@ -209,8 +219,10 @@ export function htmlResumen(r: ResumenContable): string {
     fila('− Gastos del mes', usd2(c.gastos_mes)),
     fila(`<small>Mensuales ${usd2(c.gastos_detalle.mensuales)} · sueldos ${usd2(c.gastos_detalle.sueldos)} · día a día ${usd2(c.gastos_detalle.dia_a_dia)} · otros ${usd2(c.gastos_detalle.otros)} · regalías ${usd2(c.gastos_detalle.regalias)} · comisiones ${usd2(c.gastos_detalle.comisiones)}</small>`, ''),
     fila('= Te quedó', usd2(c.te_quedo), 'tot'),
-    fila('− Cuota del préstamo pagada', usd2(c.prestamo_pagado)),
-    fila('= Te quedó después del préstamo', usd2(c.te_quedo_con_prestamo), 'f'),
+    ...(prestamo ? [
+      fila('− Cuota del préstamo pagada', usd2(c.prestamo_pagado)),
+      fila('= Te quedó después del préstamo', usd2(c.te_quedo_con_prestamo), 'f'),
+    ] : []),
   ].join('') : '';
   const extra = c ? [
     fila('Pendiente por pagar (mensuales y sueldos)', usd2(c.pendiente_por_pagar)),

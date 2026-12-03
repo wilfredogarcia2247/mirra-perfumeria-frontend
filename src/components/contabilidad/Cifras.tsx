@@ -22,6 +22,10 @@ export default function Cifras({ r }: { r: ResumenContable }) {
   const marca = pe && c.ventas > pe ? (pe / c.ventas) * 100 : null;
   const prest = ind.prestamo;
   const cuota = c.prestamo_pagado > 0 ? c.prestamo_pagado : prest.cuota;
+  // ¿Hay préstamo? (total cargado, cuota prevista o algún abono). Si no, no se habla de préstamo.
+  const hayPrestamo = prest.total > 0 || prest.cuota > 0 || prest.abonado > 0 || c.prestamo_pagado > 0
+    || (r.mensuales || []).some((g) => g.categoria === 'prestamo');
+  const conCuota = cuota > 0 ? ', contando la cuota del préstamo' : '';
   const semanas = r.sueldos?.semanas.length || 0;
   const semanal = (r.sueldos?.empleados || []).filter((e) => e.activo).reduce((s, e) => s + e.sueldo_semanal, 0);
   const diasDelMes = r.ventas_por_dia?.length || 0;
@@ -64,7 +68,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
           <b>{usd(c.te_quedo)}</b>
           <small>{enCurso
             ? 'Ventas − costo − gastos pagados hasta hoy. Se completa al cerrar el mes.'
-            : <>{cuota > 0 ? `Apartando la cuota del préstamo: ${usd(c.te_quedo_con_prestamo)}` : 'Sin cuota de préstamo este mes'}<Cambio v={c.vs_anterior?.te_quedo} mes={r.mes} /></>}</small>
+            : <>{cuota > 0 ? `Apartando la cuota del préstamo: ${usd(c.te_quedo_con_prestamo)}` : hayPrestamo ? 'Sin cuota de préstamo este mes' : 'Ventas − costo − gastos del mes'}<Cambio v={c.vs_anterior?.te_quedo} mes={r.mes} /></>}</small>
         </div>
         <div className="tarjeta kpi">
           <span className="t">Punto de equilibrio</span>
@@ -105,7 +109,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                   ? `Se abonaron ${usd(c.prestamo_pagado)} al préstamo: quedan ${usd(c.te_quedo_con_prestamo)}.`
                   : prest.cuota > 0
                     ? `El préstamo no se abonó este mes. Si apartas la cuota de ${usd(prest.cuota)}, quedarían ${usd(c.te_quedo_con_prestamo)}.`
-                    : 'Sin préstamo que abonar.'}</span></li>
+                    : hayPrestamo ? 'Sin cuota de préstamo este mes.' : 'Lo que dejó el negocio en el mes.'}</span></li>
           </ul>
         </div>
 
@@ -147,8 +151,8 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                   <div className="val">{ind.margen_seguridad == null ? '—' : ind.margen_seguridad < 0 ? 'Sin margen' : porcentaje(ind.margen_seguridad)}</div>
                   <p>{ind.margen_seguridad != null && pe != null
                     ? (ind.margen_seguridad >= 0
-                      ? `Las ventas podrían bajar ${porcentaje(ind.margen_seguridad)} (${usd(c.ventas - pe)}) y aún pagarías todo, contando la cuota del préstamo.`
-                      : `Faltaron ${usd(pe - c.ventas)} en ventas para cubrir todo, contando la cuota del préstamo.`)
+                      ? `Las ventas podrían bajar ${porcentaje(ind.margen_seguridad)} (${usd(c.ventas - pe)}) y aún pagarías todo${conCuota}.`
+                      : `Faltaron ${usd(pe - c.ventas)} en ventas para cubrir todo${conCuota}.`)
                     : 'Se calcula cuando haya ventas con costo.'}</p>
                   <span className="reg">Saludable: más de 30%</span>
                 </div>
@@ -164,7 +168,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                     {pe != null && <span className={`est ${c.ventas >= pe ? 'ok' : 'mal'}`}>{c.ventas >= pe ? 'Superado' : 'No alcanzado'}</span>}</div>
                   <div className="val">{ind.punto_equilibrio_frascos != null ? `${ind.punto_equilibrio_frascos.toLocaleString('es-VE')} frascos` : '—'}</div>
                   <p>{pe != null
-                    ? `Lo mínimo que hay que vender al mes (${usd(pe)}) para pagar todo, con la cuota del préstamo. Vendiste ${c.frascos.toLocaleString('es-VE')}.`
+                    ? `Lo mínimo que hay que vender al mes (${usd(pe)}) para pagar todo${cuota > 0 ? ', con la cuota del préstamo' : ''}. Vendiste ${c.frascos.toLocaleString('es-VE')}.`
                     : 'Se calcula cuando haya ventas con costo.'}</p>
                 </div>
               </>
