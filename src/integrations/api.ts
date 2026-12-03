@@ -1763,6 +1763,9 @@ export async function borrarSueldoContable(id: number) {
 export async function crearIngresoContable(data: Record<string, unknown>) {
   return apiFetch('/contabilidad/ingresos', { method: 'POST', body: jsonBody(data) });
 }
+export async function editarIngresoContable(id: number, data: Record<string, unknown>) {
+  return apiFetch(`/contabilidad/ingresos/${id}`, { method: 'PUT', body: jsonBody(data) });
+}
 export async function borrarIngresoContable(id: number) {
   return apiFetch(`/contabilidad/ingresos/${id}`, { method: 'DELETE' });
 }

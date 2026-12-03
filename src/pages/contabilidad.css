@@ -208,7 +208,7 @@
 .contab .emps{display:grid;gap:8px;margin-top:10px}
 .contab .emps .e{display:grid;grid-template-columns:1fr 110px 30px;gap:8px;align-items:center}
 .contab .emps input{height:38px;border:1px solid #d9cebe;border-radius:9px;background:var(--blanco);padding:0 10px;font:13.5px Montserrat,sans-serif;width:100%}
-.contab .mas{background:none;border:1px dashed #cfc4b4;border-radius:9px;height:36px;font:600 12.5px Montserrat,sans-serif;cursor:pointer;color:var(--tinta)}
+.contab button.mas{background:none;border:1px dashed #cfc4b4;border-radius:9px;height:36px;font:600 12.5px Montserrat,sans-serif;cursor:pointer;color:var(--tinta)}
 .contab .cuentaMes{font-size:12px;margin-top:6px;color:var(--ok);font-weight:600}
 .contab .vista{position:fixed;inset:0;display:grid;place-items:center;z-index:50;background:rgba(34,29,26,.55);opacity:0;pointer-events:none;transition:opacity .2s}
 .contab .vista.ver{opacity:1;pointer-events:auto}

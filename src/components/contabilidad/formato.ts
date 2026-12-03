@@ -186,3 +186,33 @@ export function nombreCuenta(cuentas: Cuenta[], id: string | null | undefined): 
 export function iniciales(nombre: string | null | undefined): string {
   return String(nombre || '?').trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0).toUpperCase()).join('') || '?';
 }
+
+/** Semanas del mes para filtrar (lunes a domingo, cortadas al mes; un pedacito de 1-2 días se une al vecino). */
+export function semanasParaFiltro(mes: string): { etiqueta: string; desde: string; hasta: string }[] {
+  const fin = ultimoDia(mes);
+  const corto = MESES_CORTOS[Number(mes.split('-')[1]) - 1];
+  const tramos: [number, number][] = [];
+  let d = 1;
+  const ultimo = Number(fin.slice(8));
+  while (d <= ultimo) {
+    const dow = (new Date(`${mes}-${String(d).padStart(2, '0')}T00:00:00Z`).getUTCDay() + 6) % 7; // lunes = 0
+    const hasta = Math.min(ultimo, d + (6 - dow));
+    tramos.push([d, hasta]);
+    d = hasta + 1;
+  }
+  if (tramos.length > 1 && tramos[0][1] - tramos[0][0] < 2) { tramos[1][0] = tramos[0][0]; tramos.shift(); }
+  const n = tramos.length;
+  if (n > 1 && tramos[n - 1][1] - tramos[n - 1][0] < 2) { tramos[n - 2][1] = tramos[n - 1][1]; tramos.pop(); }
+  return tramos.map(([a, b]) => ({
+    etiqueta: `${a}-${b} ${corto}`,
+    desde: `${mes}-${String(a).padStart(2, '0')}`,
+    hasta: `${mes}-${String(b).padStart(2, '0')}`,
+  }));
+}
+
+/** Monto en su moneda con su equivalencia en $ debajo. */
+export function montoConEquivalencia(g: { monto: number; moneda: Moneda; monto_usd: number; tasa?: number | null }): { arriba: string; abajo: string | null } {
+  if (g.moneda === 'BS') return { arriba: bs(g.monto), abajo: `≈ ${usd2(g.monto_usd)}${g.tasa ? ` · BCV ${numeroTexto(g.tasa, 4)}` : ''}` };
+  if (g.moneda === 'USDT') return { arriba: `${numeroTexto(g.monto)} USDT`, abajo: `= ${usd2(g.monto_usd)}` };
+  return { arriba: usd2(g.monto), abajo: null };
+}

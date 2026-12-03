@@ -150,3 +150,52 @@ export function BotonFoto({ url, onVer }: { url?: string | null; onVer: (url: st
 }
 
 export const tasaTexto = (n: number) => numeroTexto(n, 4);
+
+/** ¿Pantalla de teléfono o tablet de pie? (ahí las listas usan "Ver más" en vez de páginas) */
+export function useEsTelefono(): boolean {
+  const consulta = '(max-width:1023px)';
+  const [es, setEs] = useState(() => typeof window !== 'undefined' && window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(consulta);
+    const cambio = () => setEs(mq.matches);
+    mq.addEventListener('change', cambio);
+    return () => mq.removeEventListener('change', cambio);
+  }, []);
+  return es;
+}
+
+export const POR_PAGINA = 15;
+
+/** Lo que se ve de una lista: en teléfono acumula ("Ver 15 más"); en PC, página por página. */
+export function recortar<T>(lista: T[], pagina: number, telefono: boolean): T[] {
+  return telefono ? lista.slice(0, pagina * POR_PAGINA) : lista.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
+}
+
+export function Paginador({ total, pagina, telefono, irA }: { total: number; pagina: number; telefono: boolean; irA: (p: number) => void }) {
+  if (!total) return null;
+  if (telefono) {
+    const vistos = Math.min(pagina * POR_PAGINA, total);
+    const quedan = total - vistos;
+    return (
+      <div className="pag"><span>Mostrando {vistos} de {total}</span>
+        {quedan > 0 && <button type="button" className="mas15" onClick={() => irA(pagina + 1)}>Ver {Math.min(POR_PAGINA, quedan)} más</button>}
+      </div>
+    );
+  }
+  const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
+  const desde = total ? (pagina - 1) * POR_PAGINA + 1 : 0;
+  const hasta = Math.min(pagina * POR_PAGINA, total);
+  return (
+    <div className="pag"><span>Mostrando {desde}-{hasta} de {total}</span>
+      {paginas > 1 && (
+        <span className="nums">
+          <button type="button" disabled={pagina === 1} onClick={() => irA(pagina - 1)}>‹ Anterior</button>
+          {Array.from({ length: paginas }, (_, i) => i + 1).map((k) => (
+            <button type="button" key={k} className={k === pagina ? 'on' : ''} onClick={() => irA(k)}>{k}</button>
+          ))}
+          <button type="button" disabled={pagina === paginas} onClick={() => irA(pagina + 1)}>Siguiente ›</button>
+        </span>
+      )}
+    </div>
+  );
+}

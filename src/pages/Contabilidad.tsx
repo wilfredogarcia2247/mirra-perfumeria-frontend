@@ -7,7 +7,10 @@ import { Layout } from '@/components/Layout';
 import { getContabilidadResumen } from '@/integrations/api';
 import Cifras from '@/components/contabilidad/Cifras';
 import GastosMensuales from '@/components/contabilidad/GastosMensuales';
-import { Caja } from '@/components/contabilidad/partes';
+import DiaADia from '@/components/contabilidad/DiaADia';
+import Movimientos from '@/components/contabilidad/Movimientos';
+import FormRegistro, { PedidoRegistro } from '@/components/contabilidad/FormRegistro';
+import { Caja, Ico } from '@/components/contabilidad/partes';
 import { ResumenContable, hoyCaracas, mensajeError, mesAnterior, mesSiguiente, nombreMes } from '@/components/contabilidad/formato';
 import './contabilidad.css';
 
@@ -19,6 +22,7 @@ export default function Contabilidad() {
     return /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido) && pedido <= hoyCaracas().slice(0, 7) ? pedido : hoyCaracas().slice(0, 7);
   });
   const [foto, setFoto] = useState<string | null>(null);
+  const [registro, setRegistro] = useState<PedidoRegistro | null>(null);
   // ¿Hay espacio para 4 cifras por fila? (tablet de pie con el menú cerrado)
   const caja = useRef<HTMLDivElement>(null);
   const [ancho, setAncho] = useState(false);
@@ -53,6 +57,13 @@ export default function Contabilidad() {
                 <button type="button" aria-label="Mes siguiente" disabled={mes >= esteMes} onClick={() => setMes(mesSiguiente(mes))}>›</button>
               </div>
             )}
+            {admin && !r?.cerrado && (
+              <button type="button" className="btn sec" onClick={() => setRegistro({ tipo: 'ingreso' })}>{Ico.mas}Otro ingreso</button>
+            )}
+            {r && !r.cerrado && (
+              <button type="button" className="btn btnRegistrar" onClick={() => setRegistro({ tipo: 'gasto' })}>
+                {Ico.mas}<span>{admin ? 'Registrar gasto' : 'Anotar gasto'}</span></button>
+            )}
           </div>
         </div>
 
@@ -62,8 +73,8 @@ export default function Contabilidad() {
         {r && !admin && (
           <div className="tarjeta panel" style={{ marginBottom: 14 }}>
             <h2>Gastos que registraste</h2>
-            <p className="sub" style={{ margin: 0 }}>Aquí anotarás envíos MRW, papelería, agua, otros y compras de mercancía, con la foto del recibo.
-              Puedes corregir o borrar <b>solo lo del mismo día</b>; después, solo el Admin.</p>
+            <p className="sub" style={{ margin: 0 }}>Toca <b>"Anotar gasto"</b>: envíos MRW, papelería, agua, otros y compras de mercancía (bolsas, etiquetas), con la foto del recibo.
+              Puedes corregir o borrar <b>solo lo del mismo día</b>; después, solo el Admin. Los totales, la ganancia y los indicadores solo los ve el Admin.</p>
           </div>
         )}
 
@@ -71,6 +82,15 @@ export default function Contabilidad() {
           <>
             <Cifras r={r} />
             <GastosMensuales r={r} onCambio={recargar} onVerFoto={setFoto} />
+          </>
+        )}
+
+        {r && (
+          <>
+            <DiaADia r={r} onAnotar={(chip) => setRegistro({ tipo: 'gasto', chip })} onEditar={(g) => setRegistro({ tipo: 'gasto', gasto: g })} onVerFoto={setFoto} />
+            <Movimientos r={r} onEditarGasto={(g) => setRegistro({ tipo: 'gasto', gasto: g })}
+              onEditarIngreso={(i) => setRegistro({ tipo: 'ingreso', ingreso: i })} onVerFoto={setFoto} />
+            <FormRegistro r={r} pedido={registro} onCerrar={() => setRegistro(null)} onCambio={recargar} />
           </>
         )}
 
