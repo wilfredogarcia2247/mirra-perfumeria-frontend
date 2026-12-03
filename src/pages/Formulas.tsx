@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { CardGridSkeleton } from '@/components/admin-skeletons';
 import { Layout } from "@/components/Layout";
-import { getFormulas, createFormula, getProductos, getFormula, updateFormula, deleteFormula, getAlmacenes, getProducto, createProduccion, searchFormulasByLike, updateFormulasByLike, setActiveFormulasByLike } from "@/integrations/api";
+import { getFormulas, createFormula, getProductos, getFormula, updateFormula, deleteFormula, getAlmacenes, getProducto, createProduccion, searchFormulasByLike, setActiveFormulasByLike, getFormulasPorTamano, updatePrecioPorTamano } from "@/integrations/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -60,6 +60,15 @@ export default function Formulas() {
   const [bulkNewPrice, setBulkNewPrice] = useState<string>('');
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [bulkStep, setBulkStep] = useState<'search' | 'confirm'>('search');
+  // Tamaños que existen (bulkQuery guarda el tamaño elegido, en ml)
+  const [bulkTamanos, setBulkTamanos] = useState<{ ml: number; presentaciones: number }[] | null>(null);
+  useEffect(() => {
+    if (!bulkPriceOpen) return;
+    setBulkTamanos(null);
+    getFormulasPorTamano()
+      .then((r: any) => setBulkTamanos(Array.isArray(r?.tamanos) ? r.tamanos : []))
+      .catch((err: any) => { toast.error(parseApiError(err) || 'Error al cargar los tamaños'); setBulkTamanos([]); });
+  }, [bulkPriceOpen]);
 
   // Pagination state
   const [page, setPage] = useState<number>(1);
@@ -542,12 +551,12 @@ export default function Formulas() {
 
 
   // --- Bulk price update handlers ---
-  async function handleBulkSearch() {
-    if (!bulkQuery.trim()) return toast.error('Ingrese un término de búsqueda (ej: 30ml)');
+  async function handleBulkSearch(ml: number) {
+    setBulkQuery(String(ml));
     setBulkSearching(true);
     setBulkSearched(false);
     try {
-      const res: any = await searchFormulasByLike(bulkQuery);
+      const res: any = await getFormulasPorTamano(ml);
       const data = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
       setBulkResults(data);
       setBulkSearched(true);
@@ -561,12 +570,12 @@ export default function Formulas() {
 
   async function handleBulkUpdate() {
     const price = Number(bulkNewPrice);
-    if (!bulkQuery.trim()) return toast.error('q requerido');
-    if (!Number.isFinite(price) || price < 0) return toast.error('Ingrese un precio válido');
+    if (!bulkQuery.trim()) return toast.error('Elige un tamaño');
+    if (!Number.isFinite(price) || price <= 0) return toast.error('Escribe un precio mayor que 0');
     setBulkUpdating(true);
     try {
-      const res: any = await updateFormulasByLike(bulkQuery, price);
-      toast.success(`Se actualizaron ${res?.updated_count ?? 0} fórmulas a $${price.toFixed(2)}`);
+      const res: any = await updatePrecioPorTamano(Number(bulkQuery), price);
+      toast.success(`Se actualizaron ${res?.updated_count ?? 0} presentaciones de ${bulkQuery} ml a $${price.toFixed(2)}`);
       // Refresh formula list
       await recargarLista();
       // Reset and close
@@ -1331,7 +1340,7 @@ export default function Formulas() {
                 Actualizar Precios en Masa
               </DialogTitle>
               <DialogDescription className="text-sm text-muted-foreground">
-                Busca fórmulas por nombre (ej: "30ml", "60ml") y actualiza el precio de venta de todas las que coincidan.
+                Elige un tamaño y cambia el precio de venta de todas sus presentaciones (también las desactivadas y las de perfumes ocultos).
               </DialogDescription>
             </DialogHeader>
 
@@ -1360,34 +1369,27 @@ export default function Formulas() {
               {/* Step 1: Search */}
               {bulkStep === 'search' && (
                 <div className="space-y-4">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Input
-                        type="text"
-                        placeholder='Ej: "30ml", "60ml", "100ml"...'
-                        value={bulkQuery}
-                        onChange={(e) => { setBulkQuery(e.target.value); setBulkSearched(false); }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') handleBulkSearch(); }}
-                        className="pl-10 h-11 text-base"
-                      />
-                      <svg
-                        className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400"
-                        xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"
-                      >
-                        <path fillRule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clipRule="evenodd" />
-                      </svg>
-                    </div>
-                    <Button onClick={handleBulkSearch} disabled={bulkSearching || !bulkQuery.trim()} className="gap-2">
-                      {bulkSearching ? (
-                        <>
-                          <svg className="animate-spin h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                          </svg>
-                          Buscando...
-                        </>
-                      ) : 'Buscar'}
-                    </Button>
+                  <div className="space-y-2">
+                    <p className="text-sm font-medium">Tamaño</p>
+                    {bulkTamanos === null ? (
+                      <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Cargando tamaños…</p>
+                    ) : bulkTamanos.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No hay presentaciones con tamaño en el nombre.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        {bulkTamanos.map((t) => {
+                          const elegido = bulkQuery === String(t.ml);
+                          return (
+                            <button key={t.ml} type="button" disabled={bulkSearching}
+                              onClick={() => handleBulkSearch(t.ml)}
+                              className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${elegido ? 'bg-foreground text-white border-foreground' : 'bg-white hover:bg-muted'}`}>
+                              {t.ml.toLocaleString('es-VE')} ml <span className={elegido ? 'text-white/70' : 'text-muted-foreground'}>({t.presentaciones})</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {bulkSearching && <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Buscando…</p>}
                   </div>
 
                   {/* Results */}
@@ -1398,13 +1400,13 @@ export default function Formulas() {
                           <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 mx-auto mb-2 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                           </svg>
-                          No se encontraron fórmulas que contengan <strong>"{bulkQuery}"</strong>
+                          No hay presentaciones de <strong>{bulkQuery} ml</strong>
                         </div>
                       ) : (
                         <>
                           <div className="bg-muted/50 px-4 py-2.5 border-b flex items-center justify-between">
                             <span className="text-sm font-medium">
-                              Se encontraron <strong className="text-primary">{bulkResults.length}</strong> fórmula{bulkResults.length !== 1 ? 's' : ''} que coinciden con <strong>"{bulkQuery}"</strong>
+                              Se encontraron <strong className="text-primary">{bulkResults.length}</strong> presentaci{bulkResults.length !== 1 ? 'ones' : 'ón'} de <strong>{bulkQuery} ml</strong>
                             </span>
                           </div>
                           <div className="max-h-[300px] overflow-y-auto">
@@ -1420,7 +1422,7 @@ export default function Formulas() {
                                 {bulkResults.map((f: any, idx: number) => (
                                   <tr key={f.id || idx} className="hover:bg-muted/20 transition-colors">
                                     <td className="px-4 py-2 text-muted-foreground">{idx + 1}</td>
-                                    <td className="px-4 py-2 font-medium">{f.nombre || f.titulo || `Fórmula #${f.id}`}</td>
+                                    <td className="px-4 py-2 font-medium">{f.nombre || f.titulo || `Fórmula #${f.id}`}{f.activo === false && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground">Desactivada</span>}</td>
                                     <td className="px-4 py-2 text-right">
                                       {f.precio_venta != null
                                         ? <span className="font-semibold text-green-700">${Number(f.precio_venta).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
@@ -1450,8 +1452,8 @@ export default function Formulas() {
                       <div>
                         <p className="font-medium text-amber-800">Confirmar actualización</p>
                         <p className="text-sm text-amber-700 mt-1">
-                          Estás a punto de actualizar el <strong>precio de venta</strong> de <strong>{bulkResults.length}</strong> fórmula{bulkResults.length !== 1 ? 's' : ''} que
-                          contienen <strong>"{bulkQuery}"</strong> en su nombre.
+                          Estás a punto de actualizar el <strong>precio de venta</strong> de <strong>{bulkResults.length}</strong> presentaci{bulkResults.length !== 1 ? 'ones' : 'ón'} de{' '}
+                          <strong>{bulkQuery} ml</strong>.
                         </p>
                       </div>
                     </div>
@@ -1473,7 +1475,7 @@ export default function Formulas() {
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-medium">$</span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Este precio se aplicará a las {bulkResults.length} fórmulas encontradas.
+                      Este precio se aplicará a las {bulkResults.length} presentaciones de {bulkQuery} ml.
                     </p>
                   </div>
 
@@ -1536,7 +1538,7 @@ export default function Formulas() {
                   </Button>
                   <Button
                     onClick={handleBulkUpdate}
-                    disabled={bulkUpdating || !bulkNewPrice || Number(bulkNewPrice) < 0}
+                    disabled={bulkUpdating || !bulkNewPrice || !(Number(bulkNewPrice) > 0)}
                     className="gap-2 bg-foreground text-white hover:bg-black"
                   >
                     {bulkUpdating ? (

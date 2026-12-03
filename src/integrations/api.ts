@@ -361,6 +361,14 @@ export async function updateFormulasByLike(q: string, precio_venta: number) {
   });
 }
 
+// Precio por tamaño (lee el tamaño del nombre: "30ml", "30 ml"…). Sin ml: lista de tamaños con cuántas presentaciones.
+export async function getFormulasPorTamano(ml?: number) {
+  return apiFetch(`/formulas/por-tamano${ml != null ? `?ml=${encodeURIComponent(String(ml))}` : ''}`);
+}
+export async function updatePrecioPorTamano(ml: number, precio_venta: number) {
+  return apiFetch(`/formulas/por-tamano`, { method: 'PATCH', body: JSON.stringify({ ml, precio_venta }) });
+}
+
 // Activar o inactivar fórmulas en masa por coincidencia parcial de nombre (PATCH /api/formulas/by-like/set-active)
 export async function setActiveFormulasByLike(q: string, activo: boolean) {
   if (!q || String(q).trim() === '') throw new Error('q requerido');
