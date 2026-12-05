@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { CardGridSkeleton } from '@/components/admin-skeletons';
 import { Layout } from "@/components/Layout";
-import { getFormulas, createFormula, getProductos, getFormula, updateFormula, deleteFormula, getAlmacenes, getProducto, createProduccion, getFormulasPorTamano, updatePrecioPorTamano, setActivoPorTamano } from "@/integrations/api";
+import { getFormulas, createFormula, getProductos, getFormula, updateFormula, deleteFormula, getAlmacenes, getProducto, getFormulasPorTamano, updatePrecioPorTamano, setActivoPorTamano } from "@/integrations/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
@@ -32,12 +32,6 @@ export default function Formulas() {
   const [formulaActivo, setFormulaActivo] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState(false);
   // Producción modal
-  const [produceOpen, setProduceOpen] = useState(false);
-  const [produceFormula, setProduceFormula] = useState<any | null>(null);
-  const [produceCantidad, setProduceCantidad] = useState<number>(1);
-  const [produceAlmacenId, setProduceAlmacenId] = useState<number | null>(null);
-  const [produceChecking, setProduceChecking] = useState<boolean>(false);
-  const [produceAvailability, setProduceAvailability] = useState<Array<{ materia_prima_id: number; nombre?: string; disponible: number; requerido: number }>>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [debouncedQuery, setDebouncedQuery] = useState<string>('');
 
@@ -358,87 +352,6 @@ export default function Formulas() {
     }
   }
 
-  async function openProduceModal(formulaId: number) {
-    try {
-      setProduceChecking(true);
-      const f = await getFormula(formulaId);
-      if (!f) return toast.error('Fórmula no encontrada');
-      setProduceFormula(f);
-      // default almacen de venta: elegir el primer almacén que NO sea de materia prima
-      const ventaAlmacenes = (almacenes || []).filter((a: any) => !a.es_materia_prima && String(a.tipo).toLowerCase() !== 'interno');
-      setProduceAlmacenId(ventaAlmacenes.length > 0 ? Number(ventaAlmacenes[0].id) : (almacenes[0] ? Number(almacenes[0].id) : null));
-
-      // Calcular disponibilidad para cada componente (usamos getProducto para cada materia prima)
-      const comps = Array.isArray(f.componentes) ? f.componentes : [];
-      const availability: Array<{ materia_prima_id: number; nombre?: string; disponible: number; requerido: number }> = [];
-      for (const c of comps) {
-        const matId = Number(c.materia_prima_id);
-        const requerido = Number(c.cantidad || 0) * 1; // por 1 unidad
-        try {
-          const mp = await getProducto(matId);
-          // sumar inventario sólo en almacenes marcados como materia prima
-          let totalFis = 0;
-          let totalComp = 0;
-          if (Array.isArray(mp.inventario) && mp.inventario.length > 0) {
-            for (const row of mp.inventario) {
-              if (materiaAlmacenIds.has(Number(row.almacen_id))) {
-                totalFis += Number(row.stock_fisico || 0);
-                totalComp += Number(row.stock_comprometido || 0);
-              }
-            }
-          }
-          const disponible = Math.max(0, totalFis - totalComp);
-          availability.push({ materia_prima_id: matId, nombre: mp?.nombre || mp?.name || `#${matId}`, disponible, requerido });
-        } catch (e) {
-          availability.push({ materia_prima_id: matId, nombre: `#${matId}`, disponible: 0, requerido });
-        }
-      }
-      setProduceAvailability(availability);
-      setProduceCantidad(1);
-      setProduceOpen(true);
-    } catch (err) {
-      console.error('Error abriendo modal de producción', err);
-      toast.error('No se pudo preparar la producción');
-    } finally {
-      setProduceChecking(false);
-    }
-  }
-
-  async function handleProduce() {
-    if (!produceFormula) return;
-    if (!produceAlmacenId) return toast.error('Seleccione almacén de destino');
-    const qty = Number(produceCantidad || 0);
-    if (!Number.isFinite(qty) || qty <= 0) return toast.error('Cantidad inválida');
-
-    // Verificar disponibilidad multiplicando requerido por qty
-    const faltantes: string[] = [];
-    for (const a of produceAvailability) {
-      const need = Number(a.requerido || 0) * qty;
-      if (Number(a.disponible || 0) < need) {
-        faltantes.push(`${a.nombre || `#${a.materia_prima_id}`}: disponible ${a.disponible}, requiere ${need}`);
-      }
-    }
-    if (faltantes.length > 0) {
-      toast.error(`Materias primas insuficientes: ${faltantes.join(' ; ')}`);
-      return;
-    }
-
-    try {
-      setProduceChecking(true);
-      const resp = await createProduccion(Number(produceFormula.id), { cantidad: qty, almacen_venta_id: Number(produceAlmacenId) });
-      toast.success('Producción ejecutada correctamente');
-      // refresh current page (por si la API actualiza algo)
-      await recargarLista();
-      setProduceOpen(false);
-    } catch (err: any) {
-      console.error('Error ejecutando producción', err);
-      const msg = parseApiError(err) || 'Error al producir';
-      toast.error(msg);
-    } finally {
-      setProduceChecking(false);
-    }
-  }
-
   // The `formulas` state already contains the server page (or search results page)
   const paginatedFormulas = React.useMemo(() => formulas, [formulas]);
 
@@ -713,14 +626,6 @@ export default function Formulas() {
                     </CardHeader>
                     <CardContent className="space-y-3">
                       <div className="flex flex-wrap gap-2 mb-3">
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => openProduceModal(f.id)}
-                          className="flex-1 min-w-[80px]"
-                        >
-                          Producir
-                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -1036,53 +941,6 @@ export default function Formulas() {
                 )}
               </Button>
             </DialogFooter>
-          </DialogContent>
-        </Dialog>
-
-        {/* Producción dialog */}
-        <Dialog open={produceOpen} onOpenChange={(open) => { setProduceOpen(open); if (!open) setProduceFormula(null); }}>
-          <DialogContent className="w-full h-[100dvh] rounded-none sm:rounded-lg sm:h-auto sm:max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>Producir desde fórmula</DialogTitle>
-              <DialogDescription>Verifica materias primas y ejecuta la producción.</DialogDescription>
-            </DialogHeader>
-
-            {produceFormula ? (
-              <div className="space-y-4 p-2">
-                <div className="text-sm">Fórmula: <strong>{produceFormula.nombre}</strong></div>
-                <div>
-                  <label className="text-sm">Cantidad a producir</label>
-                  <Input type="number" min={1} value={produceCantidad} onChange={(e) => setProduceCantidad(Number(e.target.value || 1))} className="h-11 text-base" />
-                </div>
-                <div>
-                  <label className="text-sm">Almacén de venta (destino)</label>
-                  <select className="w-full rounded-md border px-2 h-11 text-base" value={produceAlmacenId ?? ''} onChange={(e) => setProduceAlmacenId(e.target.value ? Number(e.target.value) : null)}>
-                    <option value="">-- seleccione almacén destino --</option>
-                    {(almacenes || []).filter((a: any) => !a.es_materia_prima).map((a: any) => (
-                      <option key={a.id} value={a.id}>{a.nombre || a.id}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <h4 className="font-medium">Disponibilidad de materias primas (por unidad)</h4>
-                  <ul className="text-sm list-disc pl-4">
-                    {produceAvailability.map((a) => (
-                      <li key={a.materia_prima_id} className={a.disponible < a.requerido ? 'text-red-600' : ''}>
-                        {a.nombre} — disponible: {a.disponible} — requerido por unidad: {a.requerido}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" className="h-11" onClick={() => { setProduceOpen(false); setProduceFormula(null); }}>Cancelar</Button>
-                  <Button className="h-11" disabled={produceChecking} onClick={handleProduce}>{produceChecking ? 'Procesando...' : 'Ejecutar producción'}</Button>
-                </div>
-              </div>
-            ) : (
-              <div className="p-4">Cargando...</div>
-            )}
           </DialogContent>
         </Dialog>
 

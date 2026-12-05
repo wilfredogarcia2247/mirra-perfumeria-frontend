@@ -35,8 +35,8 @@ const RUTAS_TIENDA = ['/', '/about', '/comunidad', '/set-toda-ocasion', '/rastre
 const PREFIJOS_TIENDA = ['/categoria/', '/perfume/', '/p/'];
 // Panel y login: existen, pero Google no debe guardarlas
 const RUTAS_PANEL = ['/login', '/influencer', '/dashboard', '/productos', '/proveedores', '/almacenes', '/formulas',
-  '/produccion', '/tamanos', '/pedidos', '/reportes', '/tasas-cambio', '/usuarios', '/marcas', '/contactos',
-  '/bancos', '/categorias', '/pagos', '/contabilidad'];
+  '/tamanos', '/pedidos', '/reportes', '/tasas-cambio', '/usuarios', '/marcas', '/contactos',
+  '/bancos', '/categorias', '/pagos', '/contabilidad', '/movimientos'];
 const PREFIJOS_PANEL = ['/reportes/', '/admin/'];
 const SLUG_FAVORITOS = 'favoritos';
 

@@ -25,11 +25,11 @@ const Dashboard = cargarAparte(() => import("./pages/Dashboard"));
 const Productos = cargarAparte(() => import("./pages/Productos"));
 const Proveedores = cargarAparte(() => import("./pages/Proveedores"));
 const Formulas = cargarAparte(() => import("./pages/Formulas"));
-const Produccion = cargarAparte(() => import("./pages/Produccion"));
 const Pedidos = cargarAparte(() => import("./pages/Pedidos"));
 const Tamanos = cargarAparte(() => import("./pages/Tamanos"));
 const TasasCambio = cargarAparte(() => import("./pages/TasasCambio"));
 const Usuarios = cargarAparte(() => import("./pages/Usuarios"));
+const Movimientos = cargarAparte(() => import("./pages/Movimientos"));
 const Contactos = cargarAparte(() => import("./pages/Contactos"));
 const Bancos = cargarAparte(() => import("./pages/Bancos"));
 const Contabilidad = cargarAparte(() => import("./pages/Contabilidad"));
@@ -106,9 +106,6 @@ const App = () => (
               <Route path="/formulas" element={<Formulas />} />
             </Route>
 
-            <Route element={<ModuleProtectedRoute moduleKey="produccion" />}>
-              <Route path="/produccion" element={<Produccion />} />
-            </Route>
 
             <Route element={<ModuleProtectedRoute moduleKey="formulas" />}>
               <Route path="/tamanos" element={<Tamanos />} />
@@ -164,6 +161,11 @@ const App = () => (
             {/* Contabilidad: entra el Admin (ver todo) y la tienda (solo registra gastos) */}
             <Route element={<ModuleProtectedRoute moduleKey="contabilidad" otrasClaves={['gastos_registrar']} />}>
               <Route path="/contabilidad" element={<Contabilidad />} />
+            </Route>
+
+            {/* Movimientos de inventario: solo Admin al principio (permiso "movimientos") */}
+            <Route element={<ModuleProtectedRoute moduleKey="movimientos" />}>
+              <Route path="/movimientos" element={<Movimientos />} />
             </Route>
 
             <Route element={<ModuleProtectedRoute moduleKey="categorias" />}>

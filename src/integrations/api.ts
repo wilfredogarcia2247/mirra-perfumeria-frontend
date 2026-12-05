@@ -432,37 +432,6 @@ export async function deleteTamano(id: number) {
   return apiFetch(`/formulas/${id}`, { method: 'DELETE' });
 }
 
-// Crear/ejecutar producción desde una fórmula (POST /api/formulas/:id/produccion)
-export async function createProduccion(formulaId: number, data: { cantidad: number; almacen_venta_id?: number }) {
-  // Acepta `almacen_venta_id` opcional. Si no se proporciona o es inválido,
-  // intentar resolver automáticamente un almacén de venta consultando `/almacenes`.
-  const payload: any = { cantidad: Number(data.cantidad ?? 0) };
-  if (data.almacen_venta_id && Number.isFinite(Number(data.almacen_venta_id)) && Number(data.almacen_venta_id) > 0) {
-    payload.almacen_venta_id = Number(data.almacen_venta_id);
-  } else {
-    try {
-      const ares: any = await apiFetch('/almacenes');
-      const list = Array.isArray(ares) ? ares : (ares?.data || []);
-      // Buscar primer almacén que NO sea materia prima
-      const venta = (list || []).find((a: any) => {
-        if (!a) return false;
-        if (a.es_materia_prima === true) return false;
-        const tipo = String(a.tipo || '').toLowerCase();
-        if (!tipo) return true; // si no tiene tipo, asumir válido
-        return !tipo.includes('materia') && !tipo.includes('materiaprima');
-      });
-      if (venta && venta.id) payload.almacen_venta_id = Number(venta.id);
-    } catch (e) {
-      // noop: no pudimos resolver almacenes
-    }
-  }
-
-  if (!payload.almacen_venta_id || Number(payload.almacen_venta_id) <= 0) {
-    throw new Error('almacen_venta_id requerido e inválido');
-  }
-
-  return apiFetch(`/formulas/${formulaId}/produccion`, { method: 'POST', body: JSON.stringify(payload) });
-}
 
 // Obtener una orden de producción por id (entidad simple)
 export async function getOrdenProduccion(id: number) {
@@ -498,6 +467,20 @@ export async function getEntradasEsencias(opts: { desde?: string; hasta?: string
   if (opts.limit) ps.set('limit', String(opts.limit));
   const qs = ps.toString() ? `?${ps.toString()}` : '';
   return apiFetch(`/inventario/entradas-esencias${qs}`);
+}
+
+// Pantalla Movimientos: lista para el buscador (esencias, perfumes terminados y lo que tenga movimientos)
+export async function getHistorialProductos() {
+  return apiFetch('/inventario/historial/productos');
+}
+
+// Pantalla Movimientos: historial de un producto (fechas AAAA-MM-DD opcionales, hora de Venezuela)
+export async function getHistorialProducto(productoId: number, desde?: string, hasta?: string) {
+  const ps = new URLSearchParams();
+  if (desde) ps.set('desde', desde);
+  if (hasta) ps.set('hasta', hasta);
+  const qs = ps.toString() ? `?${ps.toString()}` : '';
+  return apiFetch(`/inventario/historial/${productoId}${qs}`);
 }
 
 // Historial de movimientos de inventario (kardex).
@@ -724,6 +707,16 @@ export async function getClientesRecompra(fechaInicio?: string, fechaFin?: strin
   if (fechaFin) params.set('fecha_fin', fechaFin);
   const qs = params.toString() ? `?${params.toString()}` : '';
   return apiFetch(`/pedidos-venta/clientes-recompra${qs}`);
+}
+
+// Ranking de fragancias: todas las fragancias con frascos vendidos y esencia gastada en el periodo
+// (fechas AAAA-MM-DD, opcionales; sin fechas = desde siempre)
+export async function getRankingFragancias(fechaInicio?: string, fechaFin?: string) {
+  const params = new URLSearchParams();
+  if (fechaInicio) params.set('fecha_inicio', fechaInicio);
+  if (fechaFin) params.set('fecha_fin', fechaFin);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/pedidos-venta/ranking-fragancias${qs}`);
 }
 
 // Rentabilidad del periodo: ventas, costos y ganancia, total y por tamaño (fechas AAAA-MM-DD)
