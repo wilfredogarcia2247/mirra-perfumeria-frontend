@@ -193,6 +193,45 @@ const buildDeliveryLines = (pedido: any): string[] => {
   return lines;
 };
 
+// Teléfono como lo usan las agencias en Venezuela: 584126695537 → 0412-6695537
+const telefonoParaAgencia = (valor: any): string => {
+  const raw = String(valor ?? '').trim();
+  let digitos = raw.replace(/\D/g, '');
+  if (digitos.length === 12 && digitos.startsWith('58')) digitos = `0${digitos.slice(2)}`;
+  else if (digitos.length === 10 && digitos.startsWith('4')) digitos = `0${digitos}`;
+  if (digitos.length === 11 && digitos.startsWith('0')) return `${digitos.slice(0, 4)}-${digitos.slice(4)}`;
+  return raw;
+};
+
+// Texto simple (sin emojis) con cliente y entrega, para la agencia de envío o el motorizado
+const buildDatosEnvioTexto = (pedido: any): string => {
+  const type = String(pedido?.tipo_entrega || '');
+  const details = pedido?.datos_entrega || {};
+  const nombre = pedido?.nombre_cliente || pedido?.cliente_nombre || '';
+  const cedula = pedido?.cedula || pedido?.cliente_cedula || '';
+  const telefono = telefonoParaAgencia(pedido?.telefono || pedido?.cliente_telefono || '');
+  const lines: string[] = [];
+  if (nombre) lines.push(`Destinatario: ${nombre}`);
+  if (cedula) lines.push(`Cédula: ${cedula}`);
+  if (telefono) lines.push(`Teléfono: ${telefono}`);
+  if (type === 'envio_nacional') {
+    const carrier = details.transportista === 'OTRA' ? details.transportista_otro || 'Otra' : details.transportista || 'MRW';
+    const agencyCode = details.agencia_codigo || details.agencia_mrw_codigo;
+    const agencyAddress = details.agencia_direccion || details.agencia_mrw_direccion;
+    if (details.estado) lines.push(`Destino: ${details.ciudad ? `${details.ciudad}, ` : ''}${details.estado}`);
+    lines.push(`Empresa de envío: ${carrier}`);
+    if (agencyCode) lines.push(`Código de agencia: ${agencyCode}`);
+    if (agencyAddress) lines.push(`Dirección de la agencia: ${agencyAddress}`);
+  } else if (type === 'delivery') {
+    const locationLink = details.ubicacion_link
+      || (details.ubicacion_latitud != null && details.ubicacion_longitud != null
+        ? `https://www.google.com/maps/search/?api=1&query=${details.ubicacion_latitud},${details.ubicacion_longitud}`
+        : null);
+    if (locationLink) lines.push(`Ubicación: ${locationLink}`);
+  }
+  return lines.join('\n');
+};
+
 const adaptAjusteFromApi = (aj: any): AjusteDraft => {
   const tipo = String(aj?.tipo || '').toLowerCase() === 'recargo' ? 'recargo' : 'descuento';
   const modo = String(aj?.modo || '').toLowerCase() === 'monto' ? 'monto' : 'porcentaje';
@@ -1021,6 +1060,17 @@ export default function Pedidos() {
     } catch (error) {
       console.error('No se pudo copiar el pedido al portapapeles:', error);
       toast.error('No se pudo copiar el pedido. Revisa los permisos del navegador.');
+    }
+  };
+
+  const copiarDatosEnvio = async () => {
+    if (!selectedPedido) return;
+    try {
+      await navigator.clipboard.writeText(buildDatosEnvioTexto(selectedPedido));
+      toast.success(String(selectedPedido.tipo_entrega) === 'delivery' ? 'Datos del delivery copiados' : 'Datos de envío copiados');
+    } catch (error) {
+      console.error('No se pudieron copiar los datos de envío:', error);
+      toast.error('No se pudieron copiar los datos. Revisa los permisos del navegador.');
     }
   };
 
@@ -2440,7 +2490,12 @@ export default function Pedidos() {
                   <div className="mb-1 flex items-center gap-2">
                     <span className="hidden whitespace-nowrap text-[9px] font-bold uppercase tracking-wider text-muted-foreground [@media(min-width:421px)]:inline">Método de entrega</span>
                     <EntregaBadge pedido={selectedPedido} className="text-xs" />
-                    <button type="button" className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-foreground underline decoration-[#a8874a] underline-offset-[3px] outline-none focus-visible:decoration-2" onClick={() => setEditandoEntrega(true)}>
+                    {['envio_nacional', 'delivery'].includes(String(selectedPedido.tipo_entrega)) && (
+                      <button type="button" className="ml-auto inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-foreground underline decoration-[#a8874a] underline-offset-[3px] outline-none focus-visible:decoration-2" onClick={() => void copiarDatosEnvio()}>
+                        <ClipboardCopy className="h-3 w-3" /> Copiar
+                      </button>
+                    )}
+                    <button type="button" className={`${['envio_nacional', 'delivery'].includes(String(selectedPedido.tipo_entrega)) ? 'ml-3' : 'ml-auto'} inline-flex shrink-0 items-center gap-1 text-[12px] font-semibold text-foreground underline decoration-[#a8874a] underline-offset-[3px] outline-none focus-visible:decoration-2`} onClick={() => setEditandoEntrega(true)}>
                       <Pencil className="h-3 w-3" /> Editar
                     </button>
                   </div>
