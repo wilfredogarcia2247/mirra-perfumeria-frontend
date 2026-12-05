@@ -695,6 +695,16 @@ export async function getClientesRecompra(fechaInicio?: string, fechaFin?: strin
   return apiFetch(`/pedidos-venta/clientes-recompra${qs}`);
 }
 
+// Ranking de fragancias: todas las fragancias con frascos vendidos y esencia gastada en el periodo
+// (fechas AAAA-MM-DD, opcionales; sin fechas = desde siempre)
+export async function getRankingFragancias(fechaInicio?: string, fechaFin?: string) {
+  const params = new URLSearchParams();
+  if (fechaInicio) params.set('fecha_inicio', fechaInicio);
+  if (fechaFin) params.set('fecha_fin', fechaFin);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  return apiFetch(`/pedidos-venta/ranking-fragancias${qs}`);
+}
+
 // Rentabilidad del periodo: ventas, costos y ganancia, total y por tamaño (fechas AAAA-MM-DD)
 export async function getRentabilidad(fechaInicio?: string, fechaFin?: string) {
   const params = new URLSearchParams();

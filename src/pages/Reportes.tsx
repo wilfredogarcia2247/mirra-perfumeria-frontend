@@ -27,6 +27,7 @@ import { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, Toolti
 import RecomprasReport from '@/components/RecomprasReport';
 import ComparativoReport from '@/components/ComparativoReport';
 import RentabilidadReport from '@/components/RentabilidadReport';
+import RankingFraganciasReport from '@/components/RankingFraganciasReport';
 
 type ReportSlug =
   | 'resumen-general'
@@ -52,7 +53,7 @@ const REPORT_OPTIONS: { slug: ReportSlug; title: string; description: string }[]
   { slug: 'ventas-periodo', title: 'Ventas por periodo', description: 'Comparativo de ventas por mes' },
   { slug: 'ventas-metodo', title: 'Ventas por metodo', description: 'Distribucion por forma de pago' },
   { slug: 'ventas-presentacion', title: 'Ventas por presentacion', description: 'Unidades vendidas por ml reportado' },
-  { slug: 'productos-favoritos', title: 'Productos favoritos', description: 'Top productos mas vendidos' },
+  { slug: 'productos-favoritos', title: 'Ranking de fragancias', description: 'Todas las fragancias: puesto, frascos y esencia gastada' },
   { slug: 'inventario', title: 'Estado de inventario', description: 'Stock, productos sin stock y reposicion' },
   { slug: 'rotacion-inventario', title: 'Rotación de inventario', description: 'Tiempo sin venta por producto, identifica stock muerto' },
   { slug: 'historial-produccion', title: 'Historial de producción', description: 'Cuántas veces se añadió esencia a cada producto terminado' },
@@ -66,8 +67,8 @@ const REPORT_OPTIONS: { slug: ReportSlug; title: string; description: string }[]
 ];
 
 // Reportes calculados en esta pantalla que excluyen las regalías (avisan cuántas hubo)
-const REPORTES_CON_REGALIAS = new Set<ReportSlug>(['ventas-periodo', 'productos-favoritos', 'ticket-promedio', 'compras']);
-const REPORTES_RESUMEN = new Set<ReportSlug>(['ventas-periodo', 'productos-favoritos', 'pedidos-estado', 'compras', 'ticket-promedio']);
+const REPORTES_CON_REGALIAS = new Set<ReportSlug>(['ventas-periodo', 'ticket-promedio', 'compras']);
+const REPORTES_RESUMEN = new Set<ReportSlug>(['ventas-periodo', 'pedidos-estado', 'compras', 'ticket-promedio']);
 
 function esReporteResumen(reporte: ReportSlug): reporte is ReporteResumen {
   return REPORTES_RESUMEN.has(reporte);
@@ -80,7 +81,7 @@ const REPORT_REQUIREMENTS: Record<ReportSlug, DataKey[]> = {
   'ventas-periodo': ['pedidos'],
   'ventas-metodo': ['ventasMetodo'],
    'ventas-presentacion': ['presentaciones'],
-  'productos-favoritos': ['pedidos'],
+  'productos-favoritos': [], // Ranking de fragancias: carga sus propios datos
   inventario: ['productos'],
   'rotacion-inventario': ['productos', 'pedidosTodos', 'categorias', 'formulasAll'],
   'historial-produccion': ['produccionResumen'],
@@ -110,7 +111,6 @@ const DATE_FILTER_REPORTS = new Set<ReportSlug>([
   'ventas-periodo',
   'ventas-metodo',
   'ventas-presentacion',
-  'productos-favoritos',
   'pedidos-estado',
   'clientes',
   'compras',
@@ -785,10 +785,6 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
       .sort((a, b) => b.cantidad - a.cantidad || b.pedidos - a.pedidos)
       .slice(0, 10);
 
-    const topProductosPorApariciones = [...behaviorRows]
-      .sort((a, b) => b.pedidos - a.pedidos || b.cantidad - a.cantidad)
-      .slice(0, 10);
-
     const productStockMap = new Map<string, any>();
     for (const p of productos) {
       const name = String(p?.nombre || '');
@@ -851,7 +847,6 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
       businessReason,
       behaviorRows,
       topProductosPorCantidad,
-      topProductosPorApariciones,
       restockPriorities,
       withoutStockProducts,
       lowStockProducts,
@@ -1342,65 +1337,7 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
     }
 
     if (selectedReport === 'productos-favoritos') {
-      return (
-        <div className="grid gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader className="border-b border-border/60 pb-3"><CardTitle className="text-base font-medium">Más vendidos por cantidad</CardTitle></CardHeader>
-            <CardContent className="space-y-2 pt-4">
-              {metrics.topProductosPorCantidad.map((item: any, index: number) => (
-                <div key={`cant-${item.nombreBase}-${index}`} className="rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-medium">{index + 1}. {item.nombreBase}</span>
-                    <span className="font-semibold tabular-nums">{item.cantidad} uds</span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Aparece en {item.pedidos} pedidos | Precio prom: ${item.precioProm.toFixed(2)}
-                  </p>
-                  {item.desglose && item.desglose.length > 0 && (
-                    <ul className="mt-2 space-y-0.5 pl-3 border-l-2 border-muted">
-                      {item.desglose.map(([nombre, qty]: [string, number]) => (
-                        <li key={nombre} className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{nombre}</span>
-                          <span className="tabular-nums">{qty} uds</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ))}
-              {metrics.topProductosPorCantidad.length === 0 && <p className="text-sm text-muted-foreground">Sin datos de ventas.</p>}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="border-b border-border/60 pb-3"><CardTitle className="text-base font-medium">Más frecuentes en pedidos</CardTitle></CardHeader>
-            <CardContent className="space-y-2 pt-4">
-              {metrics.topProductosPorApariciones.map((item: any, index: number) => (
-                <div key={`ped-${item.nombreBase}-${index}`} className="rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-medium">{index + 1}. {item.nombreBase}</span>
-                    <span className="font-semibold tabular-nums">{item.pedidos} pedidos</span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Cantidad vendida: {item.cantidad} uds | Precio prom: ${item.precioProm.toFixed(2)}
-                  </p>
-                  {item.desglose && item.desglose.length > 0 && (
-                    <ul className="mt-2 space-y-0.5 pl-3 border-l-2 border-muted">
-                      {item.desglose.map(([nombre, qty]: [string, number]) => (
-                        <li key={nombre} className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>{nombre}</span>
-                          <span className="tabular-nums">{qty} uds</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ))}
-              {metrics.topProductosPorApariciones.length === 0 && <p className="text-sm text-muted-foreground">Sin datos de ventas.</p>}
-            </CardContent>
-          </Card>
-        </div>
-      );
+      return <RankingFraganciasReport />;
     }
 
     if (selectedReport === 'inventario') {
