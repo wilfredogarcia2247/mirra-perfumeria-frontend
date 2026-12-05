@@ -4,7 +4,7 @@ import { lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, createProduccion, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
+import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
@@ -1279,6 +1279,10 @@ export default function Pedidos() {
         cantidad: Number(prodCantidad),
         almacen_venta_id: Number(prodSelectedAlmacen),
         producto_terminado_id: Number(prodLine?.producto_id ?? prodLine?.producto?.id ?? prodLine?.producto_terminado_id ?? 0) || undefined,
+        // Siempre ligada al pedido: para completarlo, el servidor exige la producción de ESE pedido
+        pedido_venta_id: selectedPedido?.id ? Number(selectedPedido.id) : undefined,
+        // El servidor exige el estado; sin él esta creación siempre fallaba
+        estado: 'Pendiente',
         componentes: Array.isArray(prodComponents) ? prodComponents.map((c: any) => ({
           materia_prima_id: Number(c?.materia_prima_id ?? 0) || null,
           cantidad: Number(c?.cantidad_editable ?? c?.cantidad_por_unidad ?? 0) || 0,
@@ -1313,19 +1317,10 @@ export default function Pedidos() {
       }
 
       if (!createdResp) {
-        try {
-          createdResp = await apiFetch('/ordenes-produccion', { method: 'POST', body: JSON.stringify(payload) });
-          creationPath = 'general';
-        } catch (errPost) {
-          // si el endpoint no acepta el payload, fallback a la API helper existente
-          try {
-            createdResp = await createProduccion(formulaId, { cantidad: Number(prodCantidad), almacen_venta_id: Number(prodSelectedAlmacen) });
-            creationPath = 'helper';
-          } catch (err2) {
-            // última opción: rethrow
-            throw err2 ?? errPost;
-          }
-        }
+        // Ya no se usa "Producir" de Fórmulas como último recurso: esa producción no queda ligada
+        // al pedido y después el pedido no se podría completar.
+        createdResp = await apiFetch('/ordenes-produccion', { method: 'POST', body: JSON.stringify(payload) });
+        creationPath = 'general';
       }
 
       toast.success('Producción creada');
