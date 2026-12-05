@@ -10,6 +10,10 @@ import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 
 type FulfillmentType = 'tienda' | 'envio_nacional' | 'delivery';
 const normalizePhoneDigits = (value: string) => value.replace(/\D/g, '');
+// La búsqueda por cédula tiene un límite en el servidor (5 por minuto): solo se busca con 6 dígitos o más
+// (ninguna cédula es más corta) y cada respuesta se recuerda para no repetirla al cambiar el tipo de entrega.
+const MIN_DIGITOS_CEDULA = 6;
+const cedulaBuscable = (value: string) => value.replace(/\D/g, '').length >= MIN_DIGITOS_CEDULA;
 
 // Datos de entrega del último pedido del cliente (los trae la búsqueda por cédula).
 // El delivery no viene nunca: la ubicación es la casa del cliente y la búsqueda es pública.
@@ -202,6 +206,9 @@ export default function CheckoutModal({
   const formRef = useRef<HTMLFormElement>(null);
   const enviandoRef = useRef(false);
   const cedulaLookupRequest = useRef(0);
+  // Respuestas ya recibidas por cédula (solo las que salieron bien; un error se vuelve a intentar)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const respuestasCedula = useRef(new Map<string, any>());
   const currentCedula = useRef('');
   const nombreClienteRef = useRef('');
   const telefonoRef = useRef('');
@@ -353,13 +360,18 @@ export default function CheckoutModal({
 
   const buscarClientePorCedula = useCallback(async (cedulaIngresada: string) => {
     const value = cedulaIngresada.trim();
-    if (value.length < 4) return;
+    if (!cedulaBuscable(value)) return;
 
     const requestId = ++cedulaLookupRequest.current;
     try {
       setClienteLookupError('');
       setBuscandoCliente(true);
-      const data = await lookupClienteByCedula(value);
+      const clave = value.toUpperCase();
+      let data = respuestasCedula.current.get(clave);
+      if (!data) {
+        data = await lookupClienteByCedula(value);
+        respuestasCedula.current.set(clave, data);
+      }
       if (requestId !== cedulaLookupRequest.current || currentCedula.current !== value) return;
       if (data?.exists && data?.cliente) {
         setClienteExistente(true);
@@ -402,7 +414,7 @@ export default function CheckoutModal({
       skipNextCedulaLookup.current = null;
       if (value === skippedLookup.cedula && fulfillmentType === skippedLookup.fulfillmentType) return;
     }
-    if (!open || !fulfillmentType || value.length < 4) {
+    if (!open || !fulfillmentType || !cedulaBuscable(value)) {
       cedulaLookupRequest.current += 1;
       setBuscandoCliente(false);
       return;
@@ -411,7 +423,7 @@ export default function CheckoutModal({
     setClienteLookupComplete(false);
     const timeout = window.setTimeout(() => {
       void buscarClientePorCedula(value);
-    }, 450);
+    }, 800); // espera a que deje de escribir: cada búsqueda cuenta para el límite del servidor
     return () => window.clearTimeout(timeout);
   }, [cedula, fulfillmentType, open, buscarClientePorCedula]);
 
