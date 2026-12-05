@@ -469,6 +469,20 @@ export async function getEntradasEsencias(opts: { desde?: string; hasta?: string
   return apiFetch(`/inventario/entradas-esencias${qs}`);
 }
 
+// Pantalla Movimientos: lista para el buscador (esencias, perfumes terminados y lo que tenga movimientos)
+export async function getHistorialProductos() {
+  return apiFetch('/inventario/historial/productos');
+}
+
+// Pantalla Movimientos: historial de un producto (fechas AAAA-MM-DD opcionales, hora de Venezuela)
+export async function getHistorialProducto(productoId: number, desde?: string, hasta?: string) {
+  const ps = new URLSearchParams();
+  if (desde) ps.set('desde', desde);
+  if (hasta) ps.set('hasta', hasta);
+  const qs = ps.toString() ? `?${ps.toString()}` : '';
+  return apiFetch(`/inventario/historial/${productoId}${qs}`);
+}
+
 // Historial de movimientos de inventario (kardex).
 // Filtros: producto_id, tipo ('entrada'|'salida'), limit (default 200).
 export async function getInventarioMovimientos(opts: { producto_id?: number; tipo?: 'entrada' | 'salida'; limit?: number } = {}) {
