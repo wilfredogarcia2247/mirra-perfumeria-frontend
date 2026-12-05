@@ -432,37 +432,6 @@ export async function deleteTamano(id: number) {
   return apiFetch(`/formulas/${id}`, { method: 'DELETE' });
 }
 
-// Crear/ejecutar producción desde una fórmula (POST /api/formulas/:id/produccion)
-export async function createProduccion(formulaId: number, data: { cantidad: number; almacen_venta_id?: number }) {
-  // Acepta `almacen_venta_id` opcional. Si no se proporciona o es inválido,
-  // intentar resolver automáticamente un almacén de venta consultando `/almacenes`.
-  const payload: any = { cantidad: Number(data.cantidad ?? 0) };
-  if (data.almacen_venta_id && Number.isFinite(Number(data.almacen_venta_id)) && Number(data.almacen_venta_id) > 0) {
-    payload.almacen_venta_id = Number(data.almacen_venta_id);
-  } else {
-    try {
-      const ares: any = await apiFetch('/almacenes');
-      const list = Array.isArray(ares) ? ares : (ares?.data || []);
-      // Buscar primer almacén que NO sea materia prima
-      const venta = (list || []).find((a: any) => {
-        if (!a) return false;
-        if (a.es_materia_prima === true) return false;
-        const tipo = String(a.tipo || '').toLowerCase();
-        if (!tipo) return true; // si no tiene tipo, asumir válido
-        return !tipo.includes('materia') && !tipo.includes('materiaprima');
-      });
-      if (venta && venta.id) payload.almacen_venta_id = Number(venta.id);
-    } catch (e) {
-      // noop: no pudimos resolver almacenes
-    }
-  }
-
-  if (!payload.almacen_venta_id || Number(payload.almacen_venta_id) <= 0) {
-    throw new Error('almacen_venta_id requerido e inválido');
-  }
-
-  return apiFetch(`/formulas/${formulaId}/produccion`, { method: 'POST', body: JSON.stringify(payload) });
-}
 
 // Obtener una orden de producción por id (entidad simple)
 export async function getOrdenProduccion(id: number) {

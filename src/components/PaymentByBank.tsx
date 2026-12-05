@@ -424,7 +424,9 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
                 producto_terminado_id: Number(line?.producto_id ?? line?.producto?.id ?? line?.producto_terminado_id ?? 0) || undefined,
                 cantidad: Number(line?.cantidad ?? line?.qty ?? 0) || 0,
                 formula_id: Number(line?.formula_id ?? line?.formula?.id ?? 0) || undefined,
-                estado: 'Pendiente'
+                estado: 'Pendiente',
+                // Ligada al pedido: para completarlo, el servidor exige la producción de ESE pedido
+                pedido_venta_id: Number(id),
               };
               await apiFetch('/ordenes-produccion', { method: 'POST', body: JSON.stringify(payload) });
             }

@@ -25,7 +25,6 @@ const Dashboard = cargarAparte(() => import("./pages/Dashboard"));
 const Productos = cargarAparte(() => import("./pages/Productos"));
 const Proveedores = cargarAparte(() => import("./pages/Proveedores"));
 const Formulas = cargarAparte(() => import("./pages/Formulas"));
-const Produccion = cargarAparte(() => import("./pages/Produccion"));
 const Pedidos = cargarAparte(() => import("./pages/Pedidos"));
 const Tamanos = cargarAparte(() => import("./pages/Tamanos"));
 const TasasCambio = cargarAparte(() => import("./pages/TasasCambio"));
@@ -106,9 +105,6 @@ const App = () => (
               <Route path="/formulas" element={<Formulas />} />
             </Route>
 
-            <Route element={<ModuleProtectedRoute moduleKey="produccion" />}>
-              <Route path="/produccion" element={<Produccion />} />
-            </Route>
 
             <Route element={<ModuleProtectedRoute moduleKey="formulas" />}>
               <Route path="/tamanos" element={<Tamanos />} />
