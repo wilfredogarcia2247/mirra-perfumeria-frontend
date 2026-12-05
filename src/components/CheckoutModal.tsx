@@ -11,6 +11,20 @@ import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 type FulfillmentType = 'tienda' | 'envio_nacional' | 'delivery';
 const normalizePhoneDigits = (value: string) => value.replace(/\D/g, '');
 
+// Datos de entrega del último pedido del cliente (los trae la búsqueda por cédula).
+// El delivery no viene nunca: la ubicación es la casa del cliente y la búsqueda es pública.
+interface EntregaPrevia {
+  tienda?: { sucursal_id: number };
+  envio_nacional?: {
+    estado: string | null;
+    ciudad: string | null;
+    transportista: string | null;
+    transportista_otro: string | null;
+    agencia_codigo: string | null;
+    agencia_direccion: string | null;
+  };
+}
+
 export interface CheckoutDeliveryReview {
   method: string;
   details: string[];
@@ -195,6 +209,67 @@ export default function CheckoutModal({
   const telefonoAutocompletado = useRef(false);
   const skipNextCedulaLookup = useRef<{ cedula: string; fulfillmentType: FulfillmentType } | null>(null);
   const [clienteLookupError, setClienteLookupError] = useState('');
+  const [entregaPrevia, setEntregaPrevia] = useState<EntregaPrevia | null>(null);
+  // Tipos de entrega que ya se llenaron con el último pedido (para no repetirlo ni pisar lo que el cliente cambie)
+  const [entregaAutollenada, setEntregaAutollenada] = useState<FulfillmentType[]>([]);
+
+  const borrarEntregaAutollenada = () => {
+    if (entregaAutollenada.includes('tienda')) setSucursalId('');
+    if (entregaAutollenada.includes('envio_nacional')) {
+      setEstadoEnvio('');
+      setCiudadEnvio('');
+      setCiudadOtra('');
+      setEmpresaEnvio('');
+      setEmpresaEnvioOtra('');
+      setAgenciaCodigo('');
+      setAgenciaDireccion('');
+    }
+    setEntregaAutollenada([]);
+    setEntregaPrevia(null);
+  };
+
+  // Llena la entrega con la del último pedido del mismo tipo, solo si el cliente aún no escribió nada
+  useEffect(() => {
+    if (!entregaPrevia || !fulfillmentType || entregaAutollenada.includes(fulfillmentType)) return;
+    if (fulfillmentType === 'tienda') {
+      const previa = entregaPrevia.tienda;
+      if (!previa || sucursalId) return;
+      const existe = sucursales.some((branch) => Number(branch.id) === Number(previa.sucursal_id));
+      if (!existe) return; // la sucursal ya no está activa (o aún no cargan): no se llena
+      setSucursalId(String(previa.sucursal_id));
+      setEntregaAutollenada((prev) => [...prev, 'tienda']);
+      return;
+    }
+    if (fulfillmentType === 'envio_nacional') {
+      const previa = entregaPrevia.envio_nacional;
+      if (!previa) return;
+      const yaEscribio = estadoEnvio || ciudadEnvio || empresaEnvio || agenciaCodigo.trim() || agenciaDireccion.trim();
+      if (yaEscribio) return;
+      const estado = ESTADOS_VENEZUELA.some((e) => e.estado === previa.estado) ? String(previa.estado) : '';
+      if (estado) {
+        setEstadoEnvio(estado);
+        const ciudad = String(previa.ciudad || '').trim();
+        if (ciudad) {
+          if (ciudadesDe(estado).includes(ciudad)) {
+            setCiudadEnvio(ciudad);
+          } else {
+            setCiudadEnvio(OTRA_CIUDAD);
+            setCiudadOtra(ciudad);
+          }
+        }
+      }
+      const empresa = String(previa.transportista || '').toUpperCase();
+      if (empresa === 'MRW' || empresa === 'ZOOM') {
+        setEmpresaEnvio(empresa);
+        setAgenciaCodigo(String(previa.agencia_codigo || ''));
+      } else if (empresa === 'OTRA') {
+        setEmpresaEnvio('OTRA');
+        setEmpresaEnvioOtra(String(previa.transportista_otro || ''));
+      }
+      setAgenciaDireccion(String(previa.agencia_direccion || ''));
+      setEntregaAutollenada((prev) => [...prev, 'envio_nacional']);
+    }
+  }, [entregaPrevia, fulfillmentType, entregaAutollenada, sucursales, sucursalId, estadoEnvio, ciudadEnvio, empresaEnvio, agenciaCodigo, agenciaDireccion]);
 
   useEffect(() => {
     if (editDeliveryRequest <= 0 || !initialDelivery) return;
@@ -301,6 +376,7 @@ export default function CheckoutModal({
           telefonoRef.current = phone;
           telefonoAutocompletado.current = Boolean(phone);
         }
+        setEntregaPrevia(data.ultima_entrega || null);
         setClienteLookupComplete(true);
         return;
       }
@@ -383,6 +459,8 @@ export default function CheckoutModal({
             setClienteLookupComplete(false);
             setClienteExistente(false);
             setClienteId(null);
+            // Otra cédula: se quita la entrega que se llenó con la anterior
+            if (entregaPrevia || entregaAutollenada.length) borrarEntregaAutollenada();
             if (nombreAutocompletado.current) {
               setNombreCliente('');
               nombreClienteRef.current = '';
@@ -924,6 +1002,9 @@ export default function CheckoutModal({
                         {loadingSucursales ? 'Cargando sucursales...' : 'Aún no hay sucursales activas disponibles. Elige otra modalidad o inténtalo más tarde.'}
                       </p>
                     )}
+                    {entregaAutollenada.includes('tienda') && sucursalId && (
+                      <p className="mt-1.5 text-xs text-mirra-oro-osc">Usamos la sucursal de tu último pedido. Puedes cambiarla.</p>
+                    )}
                     <p className="mt-1.5 text-xs text-mirra-suave">Retira tu pedido en el horario de atención de la sucursal.</p>
                   </div>
                 </>
@@ -934,6 +1015,9 @@ export default function CheckoutModal({
                   <h3 className="text-lg font-semibold text-mirra-tinta">Datos para envío</h3>
                   <div className="grid grid-cols-2 gap-4">
                     {renderCustomerFields({ widePhone: true })}
+                    {datosClienteListos && entregaAutollenada.includes('envio_nacional') && (
+                      <p className="col-span-2 -mb-2 text-xs text-mirra-oro-osc">Usamos los datos de envío de tu último pedido. Puedes cambiarlos.</p>
+                    )}
                     {/* Paso 2: estado (aparece cuando los datos del cliente están completos) */}
                     {datosClienteListos && (
                       <div className="col-span-2">
