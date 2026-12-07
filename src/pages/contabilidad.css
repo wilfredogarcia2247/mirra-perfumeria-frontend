@@ -75,6 +75,9 @@
 .contab .res li.fin .d{color:#b9ab98}
 .contab .res li.fin .v{font-family:"Bell MT",Georgia,serif;font-weight:400;font-size:24px}
 .contab .res .menos{color:var(--salio)}
+.contab .res.datos{margin-top:12px;padding-top:4px;border-top:1px dashed var(--linea)}
+.contab .res.datos li{padding:7px 0;border-top:0}
+.contab .res.datos .n,.contab .res.datos .v{color:var(--suave);font-weight:500}
 .contab .alerta{grid-column:2/-1;display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--pend);background:var(--pend-f);border-radius:8px;padding:5px 9px;margin-top:2px}
 .contab .alerta button{margin-left:auto;white-space:nowrap;background:none;border:0;font:600 11.5px Montserrat,sans-serif;color:var(--pend);text-decoration:underline;cursor:pointer;padding:0}
 .contab .ind{display:grid;gap:10px}

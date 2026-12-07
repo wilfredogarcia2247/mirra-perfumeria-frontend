@@ -16,7 +16,6 @@ export default function Cifras({ r }: { r: ResumenContable }) {
   const nombre = nombreMesSolo(r.mes);
   const g = c.gastos_detalle;
   const mensualesYSueldos = g.mensuales + g.sueldos;
-  const regCom = g.regalias + g.comisiones;
   const pe = ind.punto_equilibrio;
   const avance = pe && pe > 0 ? Math.min(100, (c.ventas / pe) * 100) : 0;
   const marca = pe && c.ventas > pe ? (pe / c.ventas) * 100 : null;
@@ -33,9 +32,8 @@ export default function Cifras({ r }: { r: ResumenContable }) {
   const detalleGastos = [
     `Mensuales ${usd(mensualesYSueldos)}`,
     `día a día de la tienda ${usd(g.dia_a_dia)}`,
+    g.mercancia > 0 ? `mercancía ${usd(g.mercancia)}` : '',
     g.otros > 0 ? `otros ${usd(g.otros)}` : '',
-    `regalías ${usd(g.regalias)}`,
-    `comisiones de influencers ${usd(g.comisiones)}`,
   ].filter(Boolean).join(' · ');
 
   return (
@@ -61,14 +59,14 @@ export default function Cifras({ r }: { r: ResumenContable }) {
           <b>{usd(c.gastos_mes)}</b>
           <small>{enCurso && c.pendiente_por_pagar > 0
             ? `Faltan por pagar ${usd(c.pendiente_por_pagar)} de gastos mensuales`
-            : `Mensuales ${usd(mensualesYSueldos)} · tienda ${usd(g.dia_a_dia + g.otros)} · regalías y comisiones ${usd(regCom)}`}</small>
+            : `Mensuales ${usd(mensualesYSueldos)} · tienda ${usd(g.dia_a_dia)} · mercancía y otros ${usd(g.mercancia + g.otros)}`}</small>
         </div>
         <div className="tarjeta kpi queda">
           <span className="t">{enCurso ? 'Va quedando' : 'Te quedó'}</span>
           <b>{usd(c.te_quedo)}</b>
           <small>{enCurso
-            ? 'Ventas − costo − gastos pagados hasta hoy. Se completa al cerrar el mes.'
-            : <>{cuota > 0 ? `Apartando la cuota del préstamo: ${usd(c.te_quedo_con_prestamo)}` : hayPrestamo ? 'Sin cuota de préstamo este mes' : 'Ventas − costo − gastos del mes'}<Cambio v={c.vs_anterior?.te_quedo} mes={r.mes} /></>}</small>
+            ? 'Lo que entró − lo que salió hasta hoy. Se completa al cerrar el mes.'
+            : <>{cuota > 0 ? `Apartando la cuota del préstamo: ${usd(c.te_quedo_con_prestamo)}` : hayPrestamo ? 'Sin cuota de préstamo este mes' : 'Lo que entró − lo que salió en el mes'}<Cambio v={c.vs_anterior?.te_quedo} mes={r.mes} /></>}</small>
         </div>
         <div className="tarjeta kpi">
           <span className="t">Punto de equilibrio</span>
@@ -88,20 +86,16 @@ export default function Cifras({ r }: { r: ResumenContable }) {
       <div className="dos">
         <div className="tarjeta panel">
           <h2>{enCurso ? `¿Cómo va ${nombre}?` : '¿Cómo se llegó a lo que te quedó?'}</h2>
-          <p className="sub">{enCurso ? 'Se va llenando solo mientras vendes y pagas.' : `${nombre.charAt(0).toUpperCase() + nombre.slice(1)}, paso a paso. Ventas, costo, regalías y comisiones salen solos del sistema.`}</p>
+          <p className="sub">{enCurso ? 'Se va llenando solo mientras vendes y pagas.' : `${nombre.charAt(0).toUpperCase() + nombre.slice(1)}, paso a paso: lo que entró y lo que salió del banco.`}</p>
           <ul className="res">
             <li><span className="s">+</span><span className="n">Ventas cobradas</span><span className="v">{usd(c.ventas)}</span>
               <span className="d">Pedidos completados con pago. Sin regalías ni delivery (el delivery entra y sale igual).</span></li>
-            <li><span className="s">−</span><span className="n">Costo de lo vendido</span><span className="v menos">{usd(c.costo_vendido)}</span>
-              <span className="d">Sale de las fórmulas de cada perfume (esencia, alcohol, fijador, frasco).</span>
-              {c.frascos_sin_costo > 0 && (
-                <span className="alerta">⚠ {c.frascos_sin_costo.toLocaleString('es-VE')} {c.frascos_sin_costo === 1 ? 'frasco vendido tiene' : 'frascos vendidos tienen'} la fórmula sin costo, así que la ganancia puede salir más alta de lo real.
-                  <button type="button" onClick={() => setVerSinCosto(true)}>Ver cuáles</button></span>
-              )}</li>
-            <li className="tot"><span className="s">=</span><span className="n">Ganancia bruta</span><span className="v">{usd(c.ganancia_bruta)}</span>
-              <span className="d">{porcentaje(c.margen_bruto)} de lo vendido. Con esto pagas los gastos del mes.</span></li>
+            {c.ingresos_extra > 0 && (
+              <li><span className="s">+</span><span className="n">Otros ingresos</span><span className="v">{usd(c.ingresos_extra)}</span>
+                <span className="d">Dinero que entró y no es venta.</span></li>
+            )}
             <li><span className="s">−</span><span className="n">{enCurso ? 'Gastos pagados hasta hoy' : 'Gastos del mes'}</span><span className="v menos">{usd(c.gastos_mes)}</span>
-              <span className="d">{detalleGastos}.</span></li>
+              <span className="d">{detalleGastos}. Las comisiones a influencers restan cuando las pagas y las anotas.</span></li>
             <li className="fin"><span className="s">=</span><span className="n">{enCurso ? 'Va quedando' : 'Te quedó'}</span><span className="v">{usd(c.te_quedo)}</span>
               <span className="d">{enCurso
                 ? (c.pendiente_por_pagar > 0 ? `Todavía faltan por pagar los gastos mensuales (${usd(c.pendiente_por_pagar)}).` : 'Ya están pagados todos los gastos mensuales.')
@@ -109,7 +103,23 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                   ? `Se abonaron ${usd(c.prestamo_pagado)} al préstamo: quedan ${usd(c.te_quedo_con_prestamo)}.`
                   : prest.cuota > 0
                     ? `El préstamo no se abonó este mes. Si apartas la cuota de ${usd(prest.cuota)}, quedarían ${usd(c.te_quedo_con_prestamo)}.`
-                    : hayPrestamo ? 'Sin cuota de préstamo este mes.' : 'Lo que dejó el negocio en el mes.'}</span></li>
+                    : hayPrestamo ? 'Sin cuota de préstamo este mes.' : 'Lo que debería sumar el banco en el mes.'}</span></li>
+          </ul>
+          <ul className="res datos">
+            <li><span className="s" /><span className="n">Costo de lo vendido</span><span className="v">{usd(c.costo_vendido)}</span>
+              <span className="d">Solo dato, no resta (la esencia ya restó al comprar la mercancía). Margen por frasco: {porcentaje(c.margen_bruto)} ({usd(c.ganancia_bruta)}).</span>
+              {c.frascos_sin_costo > 0 && (
+                <span className="alerta">⚠ {c.frascos_sin_costo.toLocaleString('es-VE')} {c.frascos_sin_costo === 1 ? 'frasco vendido tiene' : 'frascos vendidos tienen'} la fórmula sin costo, así que el margen puede salir más alto de lo real.
+                  <button type="button" onClick={() => setVerSinCosto(true)}>Ver cuáles</button></span>
+              )}</li>
+            {c.regalias_costo > 0 && (
+              <li><span className="s" /><span className="n">Regalías</span><span className="v">{usd(c.regalias_costo)}</span>
+                <span className="d">Solo dato, no resta. Costo de los frascos regalados{r.regalias ? ` (${r.regalias.unidades} en ${r.regalias.pedidos} ${r.regalias.pedidos === 1 ? 'pedido' : 'pedidos'})` : ''}.</span></li>
+            )}
+            {c.comisiones_ganadas > 0 && (
+              <li><span className="s" /><span className="n">Comisiones ganadas</span><span className="v">{usd(c.comisiones_ganadas)}</span>
+                <span className="d">Solo dato, no resta. Lo que ganaron las influencers con pedidos pagados este mes. Resta cuando les pagas y lo anotas en Otros.</span></li>
+            )}
           </ul>
         </div>
 
@@ -160,7 +170,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                   <div className="top1"><span className="nom">Margen bruto</span>
                     {c.ventas > 0 && <span className={`est ${c.margen_bruto >= 50 ? 'ok' : 'pend'}`}>{c.margen_bruto >= 50 ? 'Saludable' : 'Bajo'}</span>}</div>
                   <div className="val">{porcentaje(c.margen_bruto)}</div>
-                  <p>De cada $1 vendido, te quedan {Math.round(c.margen_bruto)} centavos después de pagar el frasco.</p>
+                  <p>De cada $1 vendido, te quedan {Math.round(c.margen_bruto)} centavos después del costo del frasco.</p>
                   <span className="reg">Saludable: 50% a 70% o más</span>
                 </div>
                 <div className="i">

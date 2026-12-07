@@ -66,7 +66,8 @@ export interface ResumenContable {
   cifras?: {
     ventas: number; pedidos: number; frascos: number; costo_vendido: number; frascos_sin_costo: number;
     ganancia_bruta: number; margen_bruto: number; gastos_mes: number;
-    gastos_detalle: { mensuales: number; sueldos: number; dia_a_dia: number; otros: number; regalias: number; comisiones: number };
+    gastos_detalle: { mensuales: number; sueldos: number; dia_a_dia: number; otros: number; mercancia: number };
+    regalias_costo: number; comisiones_ganadas: number;
     te_quedo: number; prestamo_pagado: number; te_quedo_con_prestamo: number; pendiente_por_pagar: number;
     compras_mercancia: number; ingresos_extra: number;
     vs_anterior: { ventas: number | null; te_quedo: number | null } | null;
