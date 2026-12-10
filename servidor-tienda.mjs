@@ -77,7 +77,9 @@ const tamanoDe = (nombreFormula) => {
   const m = String(nombreFormula || '').match(/(\d+(?:[.,]\d+)?)\s*ml/i);
   return m ? Number(m[1].replace(',', '.')) : null;
 };
-const lista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
+// "jengibre e incienso": antes de "i"/"hi" (no hie-, hia-...) va "e" (igual que src/lib/unirConY.ts)
+const yOe = (w) => { const s = String(w ?? '').trim().toLowerCase(); return /^h?[ií]/.test(s) && !/^hi[aeouáéóú]/.test(s) ? 'e' : 'y'; };
+const lista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${yOe(xs[xs.length - 1])} ${xs[xs.length - 1]}`);
 const minus = (s) => String(s || '').toLowerCase();
 
 // ---------- Catálogo (se guarda 10 minutos; si falla, se usa el último que se tenga) ----------

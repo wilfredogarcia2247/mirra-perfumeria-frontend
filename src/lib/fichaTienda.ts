@@ -2,6 +2,7 @@
 // Todo sale de la ficha que carga el personal en Productos; si falta un dato, esa parte no se muestra.
 import type { Product } from '@/lib/types';
 import { FAMILIAS, MOMENTO, etiqueta, normalizarFicha, type FichaPerfume } from '@/lib/fichaPerfume';
+import { unirConY } from '@/lib/unirConY';
 
 export const fichaDe = (p: Product): FichaPerfume | null => (p.ficha ? normalizarFicha(p.ficha) : null);
 
@@ -64,7 +65,7 @@ const VARIAS = ['flor', 'madera', 'notas', 'haba', 'crema', 'pimienta', 'bayas',
 const base = (n: string) => { const w = sinAcentos(n).split(/\s+/); return VARIAS.includes(w[0]) ? w.join(' ') : w[0]; };
 const todas = (f: FichaPerfume) => [...f.notas.salida, ...f.notas.corazon, ...f.notas.fondo];
 const principales = (f: FichaPerfume) => [...f.notas.salida.slice(0, 2), ...f.notas.corazon.slice(0, 2), ...f.notas.fondo.slice(0, 2)].map(base);
-const y = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : l[0] || '');
+const y = unirConY;
 
 export type Parecido = { producto: Product; motivo: string };
 

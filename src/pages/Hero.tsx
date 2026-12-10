@@ -32,6 +32,7 @@ import FiltrosTienda from '@/components/FiltrosTienda';
 import { AvisoSetTodaOcasion, FranjaSetTodaOcasion } from '@/components/SetTodaOcasionPromo';
 import { useBloquearScroll } from '@/hooks/useBloquearScroll';
 import CheckoutModal, { CheckoutDeliveryReview } from '@/components/CheckoutModal';
+import { unirConY } from '@/lib/unirConY';
 
 interface CuponPublico {
   id: number;
@@ -166,7 +167,7 @@ export default function Hero() {
   // Al cargar el catálogo, el carrito guardado toma los precios actuales y avisa lo que cambió
   useEffect(() => {
     const cambios = syncWithCatalog(catalogProducts);
-    const lista = (nombres: string[]) => (nombres.length <= 2 ? nombres.join(' y ') : `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más`);
+    const lista = (nombres: string[]) => (nombres.length <= 2 ? unirConY(nombres) : `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más`);
     if (cambios.agotados.length > 0) {
       toast.warning(`Se agotó ${lista(cambios.agotados)}`, { description: 'Quítalo de tu carrito para poder enviar el pedido.', duration: 7000 });
     }
