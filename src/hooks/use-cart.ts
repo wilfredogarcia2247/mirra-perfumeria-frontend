@@ -162,6 +162,18 @@ export function useCart() {
     updateItems(() => []);
   }, []);
 
+  // Cambia todo el carrito por esta lista (carrito armado por la asesora)
+  const replaceItems = useCallback((lista: { product: Product; qty: number }[]) => {
+    const next: CartItem[] = [];
+    for (const { product, qty } of lista) {
+      const key = makeKey(product);
+      const igual = next.find((it) => it.key === key);
+      if (igual) igual.qty += qty;
+      else next.push({ key, product, qty });
+    }
+    setItems(next);
+  }, []);
+
   // El carrito queda guardado en el teléfono con el precio del día en que se agregó cada perfume.
   // Al cargar el catálogo se actualiza cada producto con sus datos actuales (precio del tamaño
   // elegido y si está agotado), para que el cliente vea el mismo precio que se guardará en el pedido.
@@ -209,7 +221,7 @@ export function useCart() {
 
   const count = cartItems.reduce((s, it) => s + it.qty, 0);
 
-  return { items: cartItems, addItem, removeItem, updateQty, clear, count, syncWithCatalog };
+  return { items: cartItems, addItem, removeItem, updateQty, clear, replaceItems, count, syncWithCatalog };
 }
 
 export default useCart;

@@ -32,6 +32,8 @@ import FiltrosTienda from '@/components/FiltrosTienda';
 import { AvisoSetTodaOcasion, FranjaSetTodaOcasion } from '@/components/SetTodaOcasionPromo';
 import { useBloquearScroll } from '@/hooks/useBloquearScroll';
 import CheckoutModal, { CheckoutDeliveryReview } from '@/components/CheckoutModal';
+import { unirConY } from '@/lib/unirConY';
+import { leerEnlaceCarrito, armarCarritoAsesora } from '@/lib/carritoAsesora';
 
 interface CuponPublico {
   id: number;
@@ -106,7 +108,7 @@ export default function Hero() {
   // El campo del cupón empieza cerrado (una línea) para dejar espacio a los perfumes
   const [cuponAbierto, setCuponAbierto] = useState(false);
 
-  const { items: cartItems, addItem, removeItem, updateQty, clear, count, syncWithCatalog } = useCart();
+  const { items: cartItems, addItem, removeItem, updateQty, clear, replaceItems, count, syncWithCatalog } = useCart();
   const [tasaPublic, setTasaPublic] = useState<any | null>(null);
   // Reglas del descuento al mayor (si no cargan, el carrito funciona igual sin la barra)
   const [configMayor, setConfigMayor] = useState<ConfigDescuentoMayor | null>(null);
@@ -134,6 +136,36 @@ export default function Hero() {
     navigate(`${perfumeSlug ? '/' : location.pathname}${resto ? `?${resto}` : ''}`, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalogProducts]);
+
+  // Carrito armado por la asesora de WhatsApp (/?carrito=1406x1.198x2): cambia lo que había en el
+  // carrito por esa lista (así el total es el que dijo la asesora) y lo abre con un aviso.
+  const [avisoAsesora, setAvisoAsesora] = useState<{ cambiado: boolean; faltan: string[] } | null>(null);
+  useEffect(() => {
+    if (catalogProducts.length === 0) return;
+    const params = new URLSearchParams(location.search);
+    if (!params.has('carrito')) return;
+    const lineas = leerEnlaceCarrito(params.get('carrito'));
+    params.delete('carrito');
+    const resto = params.toString();
+    // Se usa una sola vez: si el cliente recarga, el carrito no se vuelve a cambiar
+    navigate(`${location.pathname}${resto ? `?${resto}` : ''}`, { replace: true });
+    if (lineas.length === 0) return;
+    const { items, faltan } = armarCarritoAsesora(lineas, catalogProducts);
+    if (items.length === 0) {
+      toast.error('Los perfumes de tu carrito ya no están disponibles', { description: 'Escríbele a tu asesora y te ayuda con otros.' });
+      return;
+    }
+    const clave = (it: { product: Product; qty: number }) => `${it.product.id}:${(it.product as any)?.tamano?.id ?? ''}:${it.qty}`;
+    const antes = cartItems.map(clave).sort().join('|');
+    const cambiado = cartItems.length > 0 && antes !== items.map(clave).sort().join('|');
+    replaceItems(items);
+    setIsCheckoutOpen(false);
+    setDeliveryReview(null);
+    setAvisoAsesora({ cambiado, faltan });
+    setIsCartOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [catalogProducts]);
+  useEffect(() => { if (!isCartOpen) setAvisoAsesora(null); }, [isCartOpen]);
 
   // Con la ficha abierta, la dirección de arriba es la del perfume (/perfume/...): si el cliente la copia
   // o recarga, vuelve a ese perfume. Al cerrar, vuelve la dirección de antes. Se cambia sin avisar al
@@ -166,7 +198,7 @@ export default function Hero() {
   // Al cargar el catálogo, el carrito guardado toma los precios actuales y avisa lo que cambió
   useEffect(() => {
     const cambios = syncWithCatalog(catalogProducts);
-    const lista = (nombres: string[]) => (nombres.length <= 2 ? nombres.join(' y ') : `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más`);
+    const lista = (nombres: string[]) => (nombres.length <= 2 ? unirConY(nombres) : `${nombres.slice(0, 2).join(', ')} y ${nombres.length - 2} más`);
     if (cambios.agotados.length > 0) {
       toast.warning(`Se agotó ${lista(cambios.agotados)}`, { description: 'Quítalo de tu carrito para poder enviar el pedido.', duration: 7000 });
     }
@@ -925,6 +957,28 @@ export default function Hero() {
                 }}
               />
               <div className={isCheckoutOpen ? 'hidden' : ''}>
+              {avisoAsesora && cartItems.length > 0 && (
+                <div className="mb-4 space-y-2">
+                  <div className="flex gap-2.5 rounded-xl border border-[#e6d5b0] bg-[#fbf5e8] px-3 py-2.5 text-[12.8px] leading-snug text-mirra-tinta">
+                    <span aria-hidden="true">✨</span>
+                    <div>
+                      <p className="font-semibold">Armado con tu asesora</p>
+                      <p>{avisoAsesora.cambiado
+                        ? 'Cambiamos lo que tenías antes en el carrito por los perfumes que elegiste con ella.'
+                        : 'Revisa los perfumes y, si todo está bien, confirma tu pedido.'}</p>
+                    </div>
+                  </div>
+                  {avisoAsesora.faltan.length > 0 && (
+                    <div className="flex gap-2.5 rounded-xl border border-[#ecc9b8] bg-[#fbefe9] px-3 py-2.5 text-[12.8px] leading-snug text-mirra-tinta">
+                      <span aria-hidden="true" className="font-semibold">!</span>
+                      <div>
+                        <p className="font-semibold">{avisoAsesora.faltan.length === 1 ? 'Algo cambió' : 'Algunas cosas cambiaron'}</p>
+                        <p>{avisoAsesora.faltan.join('. ')}. Escríbele a tu asesora y te ayuda con otro.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {cartItems.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-center space-y-4 opacity-60">
                   <div className="bg-mirra-crema p-6 rounded-full">
