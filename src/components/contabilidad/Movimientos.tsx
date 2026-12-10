@@ -80,7 +80,7 @@ export default function Movimientos({ r, onEditarGasto, onEditarIngreso, onVerFo
     <div className="tarjeta panel bloque">
       <div className="cabp" style={{ marginBottom: 10 }}>
         <div><h2>{admin ? 'Compras de mercancía y otros gastos' : 'Compras de mercancía que anotaste'}</h2>
-          <p className="sub" style={{ margin: 0 }}>Lo que no es mensual ni del día a día. Las compras de mercancía van al inventario: se restan poco a poco, en el costo de cada frasco que vendes.</p></div>
+          <p className="sub" style={{ margin: 0 }}>Lo que no es mensual ni del día a día: mercancía, reparaciones y otros gastos eventuales (los pagos a influencers restan solos desde Marketing → Cupones). Todo resta en el mes en que se paga.</p></div>
       </div>
       <div className="filtros">
         <input className="buscar" placeholder="Buscar: proveedor, frascos, bolsas…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
@@ -147,8 +147,7 @@ export default function Movimientos({ r, onEditarGasto, onEditarIngreso, onVerFo
             return (
               <tr key={`g${g.id}`}>
                 <td>{diaCorto(f.fecha)}{f.fecha === r.hoy ? <> <span className="auto">HOY</span></> : null}</td>
-                <td><span className={`tipo${g.clase === 'compra' ? ' inv' : ''}`}>{g.clase === 'compra' ? 'Mercancía' : 'Otros'}</span>
-                  {g.clase === 'compra' ? <div className="det">Va al inventario</div> : null}</td>
+                <td><span className={`tipo${g.clase === 'compra' ? ' inv' : ''}`}>{g.clase === 'compra' ? 'Mercancía' : 'Otros'}</span></td>
                 <td><div className="des">{g.descripcion}</div>{g.nota ? <div className="det">{g.nota}</div> : null}</td>
                 <td>{nombreCuenta(r.cuentas, f.cuenta)}</td>
                 <td className="num"><span className="mon">{m.arriba}{m.abajo ? <small>{m.abajo}</small> : null}</span></td>

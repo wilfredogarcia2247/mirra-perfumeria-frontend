@@ -36,7 +36,7 @@ const AYUDA: Record<string, string> = {
   'dia:papeleria': 'Se suma sola en la relación de papelería del mes.',
   'dia:agua': 'Cada botellón por separado. Se suma solo en el mes.',
   'dia:otros': 'Gastos pequeños de la tienda que no son de los otros tipos.',
-  compra: 'Mercancía = esencias, alcohol, fijador, frascos, etiquetas y bolsas. Va al inventario: no resta en el mes.',
+  compra: 'Mercancía = esencias, alcohol, fijador, frascos, etiquetas y bolsas. Es gasto: resta en el mes en que se paga.',
   otro: 'Un gasto que no es mensual ni del día a día (por ejemplo, una reparación). Sí resta en el mes.',
 };
 const CONCEPTOS = ['Aporte de capital', 'Préstamo recibido', 'Otro'];

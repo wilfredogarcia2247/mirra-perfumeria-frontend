@@ -86,24 +86,26 @@ export async function armarExcel(r: ResumenContable) {
   };
   if (c) {
     linea('Ventas cobradas', c.ventas, `${c.pedidos} pedidos · ${c.frascos} frascos (sin regalías ni delivery)`, true);
-    linea('− Costo de lo vendido', c.costo_vendido, c.frascos_sin_costo ? `${c.frascos_sin_costo} frascos sin costo en la fórmula` : 'De las fórmulas');
-    linea('= Ganancia bruta', c.ganancia_bruta, `Margen ${porcentaje(c.margen_bruto)}`, true);
+    linea('+ Otros ingresos', c.ingresos_extra, 'No son ventas');
     linea('− Gastos del mes', c.gastos_mes, '', true);
     linea('     Gastos mensuales', c.gastos_detalle.mensuales);
     linea('     Sueldos', c.gastos_detalle.sueldos);
     linea('     Día a día de la tienda', c.gastos_detalle.dia_a_dia);
-    linea('     Otros gastos', c.gastos_detalle.otros);
-    linea('     Regalías (costo)', c.gastos_detalle.regalias);
-    linea('     Comisiones de influencers', c.gastos_detalle.comisiones);
-    linea('= Te quedó', c.te_quedo, '', true);
+    linea('     Mercancía', c.gastos_detalle.mercancia);
+    linea('     Comisiones pagadas a influencers', c.gastos_detalle.comisiones || 0, 'De Marketing → Cupones');
+    linea('     Otros gastos', c.gastos_detalle.otros, 'Reparaciones y otros');
+    linea('= Te quedó', c.te_quedo, 'Lo que entró − lo que salió', true);
     if (prestamo) {
       linea('− Cuota del préstamo pagada', c.prestamo_pagado);
       linea('= Te quedó después del préstamo', c.te_quedo_con_prestamo, '', true);
     }
     res.addRow([]);
     linea('Pendiente por pagar (mensuales y sueldos)', c.pendiente_por_pagar);
-    linea('Compras de mercancía (van al inventario, no restan)', c.compras_mercancia);
-    linea('Otros ingresos (no son ventas)', c.ingresos_extra);
+    res.addRow(['Solo datos (no restan)']).font = { bold: true };
+    linea('Costo de lo vendido', c.costo_vendido, c.frascos_sin_costo ? `${c.frascos_sin_costo} frascos sin costo en la fórmula` : 'De las fórmulas');
+    linea('Ganancia por frasco (ventas − costo)', c.ganancia_bruta, `Margen ${porcentaje(c.margen_bruto)}`);
+    linea('Regalías (costo)', c.regalias_costo);
+    linea('Comisiones ganadas por influencers', c.comisiones_ganadas, 'Restan cuando se pagan');
   }
   if (ind) {
     res.addRow([]);
@@ -170,7 +172,7 @@ export async function armarExcel(r: ResumenContable) {
   hoja('Compras y otros', colsGasto([
     { header: 'Tipo', key: 'tipo', width: 22 }, { header: 'Descripción', key: 'des', width: 30 },
   ]), [
-    ...r.compras.map((g) => filaGasto(g, { tipo: 'Mercancía (inventario)', des: g.descripcion || '' })),
+    ...r.compras.map((g) => filaGasto(g, { tipo: 'Mercancía', des: g.descripcion || '' })),
     ...(r.otros || []).map((g) => filaGasto(g, { tipo: 'Otro gasto', des: g.descripcion || '' })),
   ], 'usd');
 
@@ -214,10 +216,9 @@ export function htmlResumen(r: ResumenContable): string {
   const pasos = c ? [
     fila('Ventas cobradas', usd2(c.ventas), 'f'),
     fila(`<small>${c.pedidos} pedidos · ${c.frascos} frascos · sin regalías ni delivery</small>`, ''),
-    fila('− Costo de lo vendido', usd2(c.costo_vendido)),
-    fila(`= Ganancia bruta <small>(${porcentaje(c.margen_bruto)} de lo vendido)</small>`, usd2(c.ganancia_bruta), 'f'),
+    ...(c.ingresos_extra > 0 ? [fila('+ Otros ingresos <small>(no son ventas)</small>', usd2(c.ingresos_extra))] : []),
     fila('− Gastos del mes', usd2(c.gastos_mes)),
-    fila(`<small>Mensuales ${usd2(c.gastos_detalle.mensuales)} · sueldos ${usd2(c.gastos_detalle.sueldos)} · día a día ${usd2(c.gastos_detalle.dia_a_dia)} · otros ${usd2(c.gastos_detalle.otros)} · regalías ${usd2(c.gastos_detalle.regalias)} · comisiones ${usd2(c.gastos_detalle.comisiones)}</small>`, ''),
+    fila(`<small>Mensuales ${usd2(c.gastos_detalle.mensuales)} · sueldos ${usd2(c.gastos_detalle.sueldos)} · día a día ${usd2(c.gastos_detalle.dia_a_dia)} · mercancía ${usd2(c.gastos_detalle.mercancia)} · comisiones pagadas ${usd2(c.gastos_detalle.comisiones || 0)} · otros ${usd2(c.gastos_detalle.otros)}</small>`, ''),
     fila('= Te quedó', usd2(c.te_quedo), 'tot'),
     ...(prestamo ? [
       fila('− Cuota del préstamo pagada', usd2(c.prestamo_pagado)),
@@ -226,8 +227,9 @@ export function htmlResumen(r: ResumenContable): string {
   ].join('') : '';
   const extra = c ? [
     fila('Pendiente por pagar (mensuales y sueldos)', usd2(c.pendiente_por_pagar)),
-    fila('Compras de mercancía <small>(al inventario, no restan)</small>', usd2(c.compras_mercancia)),
-    fila('Otros ingresos <small>(no son ventas)</small>', usd2(c.ingresos_extra)),
+    fila(`Costo de lo vendido <small>(solo dato; margen ${porcentaje(c.margen_bruto)})</small>`, usd2(c.costo_vendido)),
+    fila('Regalías <small>(costo, solo dato)</small>', usd2(c.regalias_costo)),
+    fila('Comisiones ganadas por influencers <small>(restan cuando se pagan)</small>', usd2(c.comisiones_ganadas)),
   ].join('') : '';
   const indic = ind ? [
     fila('Punto de equilibrio', ind.punto_equilibrio == null ? '—' : `${usd(ind.punto_equilibrio)}${ind.punto_equilibrio_frascos ? ` · ${ind.punto_equilibrio_frascos} frascos` : ''}`, 'w'),
