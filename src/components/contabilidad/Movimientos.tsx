@@ -80,7 +80,7 @@ export default function Movimientos({ r, onEditarGasto, onEditarIngreso, onVerFo
     <div className="tarjeta panel bloque">
       <div className="cabp" style={{ marginBottom: 10 }}>
         <div><h2>{admin ? 'Compras de mercancía y otros gastos' : 'Compras de mercancía que anotaste'}</h2>
-          <p className="sub" style={{ margin: 0 }}>Lo que no es mensual ni del día a día: mercancía, reparaciones, pago de comisiones y otros gastos eventuales. Todo resta en el mes en que se paga.</p></div>
+          <p className="sub" style={{ margin: 0 }}>Lo que no es mensual ni del día a día: mercancía, reparaciones y otros gastos eventuales (los pagos a influencers restan solos desde Marketing → Cupones). Todo resta en el mes en que se paga.</p></div>
       </div>
       <div className="filtros">
         <input className="buscar" placeholder="Buscar: proveedor, frascos, bolsas…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />

@@ -16,6 +16,9 @@ export default function Cifras({ r }: { r: ResumenContable }) {
   const nombre = nombreMesSolo(r.mes);
   const g = c.gastos_detalle;
   const mensualesYSueldos = g.mensuales + g.sueldos;
+  const comPagadas = g.comisiones || 0;
+  const pagosCom = r.comisiones_pagadas?.pagos || [];
+  const repetidas = r.comisiones_pagadas?.repetidas_en_otros || [];
   const pe = ind.punto_equilibrio;
   const avance = pe && pe > 0 ? Math.min(100, (c.ventas / pe) * 100) : 0;
   const marca = pe && c.ventas > pe ? (pe / c.ventas) * 100 : null;
@@ -33,6 +36,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
     `Mensuales ${usd(mensualesYSueldos)}`,
     `día a día de la tienda ${usd(g.dia_a_dia)}`,
     g.mercancia > 0 ? `mercancía ${usd(g.mercancia)}` : '',
+    comPagadas > 0 ? `comisiones pagadas ${usd(comPagadas)}` : '',
     g.otros > 0 ? `otros ${usd(g.otros)}` : '',
   ].filter(Boolean).join(' · ');
 
@@ -59,7 +63,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
           <b>{usd(c.gastos_mes)}</b>
           <small>{enCurso && c.pendiente_por_pagar > 0
             ? `Faltan por pagar ${usd(c.pendiente_por_pagar)} de gastos mensuales`
-            : `Mensuales ${usd(mensualesYSueldos)} · tienda ${usd(g.dia_a_dia)} · mercancía y otros ${usd(g.mercancia + g.otros)}`}</small>
+            : `Mensuales ${usd(mensualesYSueldos)} · tienda ${usd(g.dia_a_dia)} · mercancía y otros ${usd(g.mercancia + g.otros + comPagadas)}`}</small>
         </div>
         <div className="tarjeta kpi queda">
           <span className="t">{enCurso ? 'Va quedando' : 'Te quedó'}</span>
@@ -95,7 +99,13 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                 <span className="d">Dinero que entró y no es venta.</span></li>
             )}
             <li><span className="s">−</span><span className="n">{enCurso ? 'Gastos pagados hasta hoy' : 'Gastos del mes'}</span><span className="v menos">{usd(c.gastos_mes)}</span>
-              <span className="d">{detalleGastos}. Las comisiones a influencers restan cuando las pagas y las anotas.</span></li>
+              <span className="d">{detalleGastos}.</span>
+              {pagosCom.length > 0 && (
+                <span className="d">Comisiones pagadas (de Marketing → Cupones): {pagosCom.map((p) => `${p.colaborador || 'Influencer'} ${usd(p.monto)} el ${diaLargo(p.fecha)}`).join(' · ')}.</span>
+              )}
+              {pagosCom.length > 0 && repetidas.length > 0 && (
+                <span className="alerta">⚠ En Otros también hay {repetidas.length === 1 ? 'un gasto' : `${repetidas.length} gastos`} de comisión ({repetidas.map((x) => `${x.descripcion || 'sin descripción'} ${usd(x.monto_usd)}`).join(' · ')}). Los pagos a influencers ya restan solos: si es el mismo pago, bórralo de Otros para que no reste dos veces.</span>
+              )}</li>
             <li className="fin"><span className="s">=</span><span className="n">{enCurso ? 'Va quedando' : 'Te quedó'}</span><span className="v">{usd(c.te_quedo)}</span>
               <span className="d">{enCurso
                 ? (c.pendiente_por_pagar > 0 ? `Todavía faltan por pagar los gastos mensuales (${usd(c.pendiente_por_pagar)}).` : 'Ya están pagados todos los gastos mensuales.')
@@ -118,7 +128,7 @@ export default function Cifras({ r }: { r: ResumenContable }) {
             )}
             {c.comisiones_ganadas > 0 && (
               <li><span className="s" /><span className="n">Comisiones ganadas</span><span className="v">{usd(c.comisiones_ganadas)}</span>
-                <span className="d">Solo dato, no resta. Lo que ganaron las influencers con pedidos pagados este mes. Resta cuando les pagas y lo anotas en Otros.</span></li>
+                <span className="d">Solo dato, no resta. Lo que ganaron las influencers con pedidos pagados este mes. Resta solo cuando les pagas desde Marketing → Cupones.</span></li>
             )}
           </ul>
         </div>
