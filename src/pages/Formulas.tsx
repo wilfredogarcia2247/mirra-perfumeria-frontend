@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { parseApiError } from '@/lib/utils';
 import { Combobox } from "@/components/ui/combobox";
-import { Search, Plus, Trash2, Loader2, DollarSign, ChevronRight, PowerOff } from 'lucide-react';
+import { Search, Plus, Trash2, Loader2, DollarSign, ChevronRight, PowerOff, Layers } from 'lucide-react';
+import { CrearTamanoMasivo } from '@/components/CrearTamanoMasivo';
 
 export default function Formulas() {
   const [formulas, setFormulas] = useState<any[]>([]);
@@ -37,6 +38,7 @@ export default function Formulas() {
 
   // Bulk activate/deactivate modal state
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
+  const [crearTamanoOpen, setCrearTamanoOpen] = useState(false);
   const [bulkDeactivateQuery, setBulkDeactivateQuery] = useState('');
   const [bulkDeactivateResults, setBulkDeactivateResults] = useState<any[]>([]);
   const [bulkDeactivateSearched, setBulkDeactivateSearched] = useState(false);
@@ -567,7 +569,15 @@ export default function Formulas() {
             <h2 className="text-2xl font-semibold tracking-tight">Fórmulas</h2>
             <p className="text-sm text-muted-foreground">Gestión de fórmulas y producción</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setCrearTamanoOpen(true)}
+              className="h-11 px-4 gap-2"
+            >
+              <Layers className="h-4 w-4" />
+              Crear tamaño en masa
+            </Button>
             <Button
               variant="outline"
               onClick={() => { resetBulkDeactivateModal(); setBulkDeactivateOpen(true); }}
@@ -943,6 +953,8 @@ export default function Formulas() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <CrearTamanoMasivo open={crearTamanoOpen} onOpenChange={setCrearTamanoOpen} onCreado={recargarLista} />
 
         {/* Bulk deactivate dialog */}
         <Dialog open={bulkDeactivateOpen} onOpenChange={(open) => { setBulkDeactivateOpen(open); if (!open) resetBulkDeactivateModal(); }}>
