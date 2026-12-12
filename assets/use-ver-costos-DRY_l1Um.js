@@ -1,0 +1,1 @@
+import{r as e}from"./react-CcMgmH9t.js";import{aL as r,bi as t,bj as i}from"./App-jbdQwdrz.js";function u(){const{token:s}=r(),{hasPermission:o}=t();return e.useMemo(()=>i(s)||o("contabilidad"),[s,o])}export{u};
