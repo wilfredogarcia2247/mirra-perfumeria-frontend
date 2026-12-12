@@ -1,4 +1,4 @@
-import { Home, Package, Users, Warehouse, FlaskConical, Building2, CreditCard, Receipt, Calculator, LogOut, Layers, Award, BarChart3, Megaphone, Star, TicketPercent, Store, Percent, Bell, ArrowUpDown } from "lucide-react";
+import { Home, Package, Users, Warehouse, FlaskConical, Building2, CreditCard, Receipt, Calculator, LogOut, Layers, Award, BarChart3, Megaphone, Star, TicketPercent, Store, Percent, Bell, ArrowUpDown, Banknote } from "lucide-react";
 import { useLocation } from 'react-router-dom';
 import React, { useEffect } from 'react';
 import { usePermissions } from '@/hooks/use-permissions';
@@ -68,6 +68,7 @@ const menuGroups: MenuGroup[] = [
     items: [
       { title: "Tasas de cambio", url: "/tasas-cambio", icon: CreditCard, module: 'tasas_cambio' },
       { title: "Bancos", url: "/bancos", icon: Building2, module: 'bancos' },
+      { title: "Pagos", url: "/pagos", icon: Banknote, module: 'pagos' },
       { title: "Contabilidad", url: "/contabilidad", icon: Calculator, module: 'contabilidad', otras: ['gastos_registrar'] },
     ],
   },

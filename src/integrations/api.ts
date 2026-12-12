@@ -701,6 +701,13 @@ export async function getPagos() {
   return apiFetch("/pagos");
 }
 
+// Finanzas → Pagos: pagos de un período (días AAAA-MM-DD en hora de Venezuela), opcionalmente de un banco
+export async function getPagosLista(desde: string, hasta: string, bancoId?: number | null) {
+  const ps = new URLSearchParams({ desde, hasta });
+  if (bancoId) ps.set('banco_id', String(bancoId));
+  return apiFetch(`/pagos/lista?${ps.toString()}`);
+}
+
 export async function getVentasPorMetodoMoneda(fechaInicio?: string, fechaFin?: string) {
   const params = new URLSearchParams();
   if (fechaInicio) params.set('fecha_inicio', fechaInicio);
