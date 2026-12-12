@@ -279,7 +279,8 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
   }, [pedidoId]);
 
   // Helper: comprobar si el pedido tiene líneas pendientes por producir
-  async function pedidoHasPendingProduction(id: number) {
+  // `fresco`: pedido recién traído del servidor (la copia de la ventana puede no tener las órdenes nuevas)
+  async function pedidoHasPendingProduction(id: number, fresco?: any) {
     try {
       try {
         console.log('PaymentByBank.pedidoHasPendingProduction.start', { id });
@@ -287,7 +288,7 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         // ignore log
       }
       // Optimización: usar pedidoData si ya lo tenemos cargado
-      const p = pedidoData && Number(pedidoData.id) === Number(id) ? pedidoData : await getPedidoVenta(id);
+      const p = fresco ?? (pedidoData && Number(pedidoData.id) === Number(id) ? pedidoData : await getPedidoVenta(id));
       const prods = Array.isArray(p?.productos) ? p.productos : (Array.isArray(p?.lineas) ? p.lineas : []);
 
       const linesToCheck = (prods || []).filter(it => {
@@ -401,14 +402,14 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
 
 
   // Crear órdenes faltantes para un pedido (líneas con fórmula pero sin orden creada)
-  async function createMissingOrdersForPedido(id: number) {
+  async function createMissingOrdersForPedido(id: number, fresco?: any) {
     try {
       try {
         console.log('PaymentByBank.createMissingOrdersForPedido.start', { id });
       } catch (e) {
         // ignore log
       }
-      const p = pedidoData && Number(pedidoData.id) === Number(id) ? pedidoData : await getPedidoVenta(id);
+      const p = fresco ?? (pedidoData && Number(pedidoData.id) === Number(id) ? pedidoData : await getPedidoVenta(id));
       const prods = Array.isArray(p?.productos) ? p.productos : (Array.isArray(p?.lineas) ? p.lineas : []);
       const missing = (prods || []).filter((it: any) => {
         const fid = Number(it?.formula_id ?? it?.formulaId ?? it?.formula?.id ?? 0) || 0;
@@ -1725,8 +1726,11 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
     setErrors(null);
     let pagosGuardados = false;
     try {
-      try { await createMissingOrdersForPedido(pedidoId); } catch (e) { console.debug(e); }
-      if (await pedidoHasPendingProduction(pedidoId)) {
+      // Igual que los otros pagos: crear las órdenes que falten y terminar las pendientes ("Creada" no es
+      // terminada). Siempre con el pedido recién traído, para no crear dos veces la misma orden al reintentar.
+      await createMissingOrdersForPedido(pedidoId, await getPedidoVenta(pedidoId));
+      await tryAutoCompleteOrdersForPedido(pedidoId);
+      if (await pedidoHasPendingProduction(pedidoId, await getPedidoVenta(pedidoId))) {
         toast.error(avisoPendientes(), { duration: 10000 }); setErrors(avisoPendientes());
         return;
       }

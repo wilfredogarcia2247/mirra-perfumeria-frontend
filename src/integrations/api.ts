@@ -379,8 +379,15 @@ export async function getCrearTamano(ml?: number, incluirOcultos = false) {
   return apiFetch(`/formulas/por-tamano/crear${ml != null ? `?ml=${encodeURIComponent(String(ml))}${incluirOcultos ? '&ocultos=1' : ''}` : ''}`);
 }
 /** Crea (inactivas) las fórmulas de ese tamaño en los perfumes que no lo tienen. */
-export async function crearTamanoMasivo(ml: number, precio_venta: number, incluir_ocultos = false) {
-  return apiFetch(`/formulas/por-tamano/crear`, { method: 'POST', body: JSON.stringify({ ml, precio_venta, incluir_ocultos }) });
+export async function crearTamanoMasivo(ml: number, precio_venta: number, incluir_ocultos = false, producto_ids?: number[]) {
+  return apiFetch(`/formulas/por-tamano/crear`, { method: 'POST', body: JSON.stringify({ ml, precio_venta, incluir_ocultos, producto_ids }) });
+}
+/** Crear todos los tamaños de un perfume: perfumes, esencias y tamaños con precio sugerido. */
+export async function getCrearPerfume() {
+  return apiFetch('/formulas/por-perfume/crear');
+}
+export async function crearTamanosPerfume(datos: { producto_id: number; esencia_id: number; tamanos: Array<{ ml: number; precio_venta: number }>; activar: boolean }) {
+  return apiFetch('/formulas/por-perfume/crear', { method: 'POST', body: JSON.stringify(datos) });
 }
 
 // Activar o inactivar fórmulas en masa por coincidencia parcial de nombre (PATCH /api/formulas/by-like/set-active)

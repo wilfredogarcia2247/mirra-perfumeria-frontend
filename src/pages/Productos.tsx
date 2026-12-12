@@ -290,6 +290,7 @@ export default function Productos() {
   };
   const [filtroCategoria, setFiltroCategoria] = useState<string>('');
   const [filtroMarca, setFiltroMarca] = useState<string>('');
+  const [filtroVisible, setFiltroVisible] = useState<'' | 'visibles' | 'ocultos'>('');
 
   const [orden, setOrden] = useState<Orden>(() => leerOrdenGuardado());
   const guardarOrden = (o: Orden) => {
@@ -312,6 +313,7 @@ export default function Productos() {
     if (filtroEstado === 'ficha_por_revisar' && estadoFicha(product) !== 'por_revisar') return false;
     if (filtroCategoria && !categoriaIdsDe(product).includes(Number(filtroCategoria))) return false;
     if (filtroMarca && String(product.marca_id ?? '') !== filtroMarca) return false;
+    if (filtroVisible && (product.visible_en_catalogo === false) !== (filtroVisible === 'ocultos')) return false;
     return (
       sinAcentos(product.nombre || "").includes(term) ||
       sinAcentos(nombreMirra(product) || "").includes(term)
@@ -916,7 +918,7 @@ export default function Productos() {
           onGuardado={(id, ficha) => setProductos((prev: any[]) => prev.map((p) => (Number(p.id) === id ? { ...p, ficha } : p)))}
         />
 
-        {/* Filtros: estado de la esencia, categoría y marca */}
+        {/* Filtros: estado de la esencia, visibles u ocultos, categoría y marca */}
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           <select
             value={filtroEstado}
@@ -930,6 +932,16 @@ export default function Productos() {
             <option value="disponible">Disponibles</option>
             <option value="sin_ficha">Sin ficha del perfume</option>
             <option value="ficha_por_revisar">Ficha por revisar</option>
+          </select>
+          <select
+            value={filtroVisible}
+            onChange={(e) => setFiltroVisible(e.target.value as any)}
+            aria-label="Filtrar por visibles u ocultos en la tienda"
+            className="col-span-2 h-11 min-w-0 rounded-md border bg-background px-3 text-base sm:col-span-1 sm:h-9 sm:w-48 sm:text-sm"
+          >
+            <option value="">Visibles y ocultos</option>
+            <option value="visibles">Solo visibles</option>
+            <option value="ocultos">Solo ocultos ({productos.filter((p: any) => p.visible_en_catalogo === false).length})</option>
           </select>
           <select
             value={filtroCategoria}
@@ -949,10 +961,10 @@ export default function Productos() {
             <option value="">Marca</option>
             {marcas.map((m: any) => <option key={m.id} value={String(m.id)}>{m.nombre}</option>)}
           </select>
-          {(filtroEstado || filtroCategoria || filtroMarca) && (
+          {(filtroEstado || filtroCategoria || filtroMarca || filtroVisible) && (
             <button
               type="button"
-              onClick={() => { setFiltroEstado(''); setFiltroCategoria(''); setFiltroMarca(''); }}
+              onClick={() => { setFiltroEstado(''); setFiltroCategoria(''); setFiltroMarca(''); setFiltroVisible(''); }}
               className="col-span-2 h-9 text-sm font-medium text-muted-foreground underline underline-offset-2 sm:col-span-1 sm:px-2"
             >
               Quitar filtros

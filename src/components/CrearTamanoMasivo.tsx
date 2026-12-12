@@ -21,7 +21,7 @@ type Vista = {
   a_crear: number;
   ya_tienen: number;
   ejemplos: string[];
-  lista?: Array<{ perfume: string; nombre: string; oculto: boolean }>;
+  lista?: Array<{ producto_id: number; marcado: boolean; perfume: string; nombre: string; oculto: boolean }>;
   saltados: Array<{ producto_id: number; perfume: string; motivo: string; oculto?: boolean }>;
 };
 
@@ -42,6 +42,9 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
   const [cargando, setCargando] = useState(false);
   const [precio, setPrecio] = useState('');
   const [creando, setCreando] = useState(false);
+  // Perfumes marcados (los "NO FUNCIONA" salen desmarcados) y buscador de la lista
+  const [marcados, setMarcados] = useState<Set<number>>(new Set());
+  const [buscar, setBuscar] = useState('');
   const [info, setInfo] = useState<Info>({ perfumes_ocultos: 0, sin_receta: [] });
   // Por defecto solo perfumes visibles en la tienda; los ocultos suelen ser viejos o repetidos
   const [conOcultos, setConOcultos] = useState(false);
@@ -58,9 +61,11 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
   }, [open]);
 
   async function elegir(t: number, ocultos = conOcultos) {
-    setMl(t); setVista(null); setCargando(true);
+    setMl(t); setVista(null); setCargando(true); setBuscar('');
     try {
-      setVista(await getCrearTamano(t, ocultos) as Vista);
+      const v = await getCrearTamano(t, ocultos) as Vista;
+      setMarcados(new Set((v.lista || []).filter((x) => x.marcado).map((x) => x.producto_id)));
+      setVista(v);
     } catch (e: any) {
       toast.error(parseApiError(e) || 'No se pudo revisar ese tamaño');
     } finally {
@@ -72,10 +77,10 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
   const precioOk = Number.isFinite(precioNum) && precioNum > 0;
 
   async function crear() {
-    if (!vista || !precioOk) return;
+    if (!vista || !precioOk || !marcados.size) return;
     setCreando(true);
     try {
-      const r: any = await crearTamanoMasivo(vista.ml, precioNum, conOcultos);
+      const r: any = await crearTamanoMasivo(vista.ml, precioNum, conOcultos, [...marcados]);
       toast.success(`Se crearon ${r?.creadas ?? 0} fórmulas de ${num(vista.ml)} ml (inactivas). Para venderlas usa Activar / Inactivar → ${num(vista.ml)} ml.`);
       await onCreado();
       onOpenChange(false);
@@ -85,6 +90,15 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
       setCreando(false);
     }
   }
+
+  const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const filtrados = (vista?.lista || []).filter((x) => sinAcentos(x.perfume).includes(sinAcentos(buscar.trim())));
+  const todosMarcados = filtrados.length > 0 && filtrados.every((x) => marcados.has(x.producto_id));
+  const marcar = (ids: number[], si: boolean) => setMarcados((m) => {
+    const n = new Set(m);
+    ids.forEach((id) => (si ? n.add(id) : n.delete(id)));
+    return n;
+  });
 
   const r = vista?.receta;
   return (
@@ -160,7 +174,7 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
 
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-lg border p-3">
-                  <div className="text-2xl font-semibold">{vista.a_crear}</div>
+                  <div className="text-2xl font-semibold">{marcados.size}</div>
                   <div className="text-xs text-muted-foreground">se crearán</div>
                 </div>
                 <div className="rounded-lg border p-3">
@@ -174,16 +188,30 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
               </div>
 
               {(vista.lista?.length || 0) > 0 ? (
-                <details className="border rounded-lg">
-                  <summary className="px-4 py-2.5 cursor-pointer text-sm font-medium">Ver cuáles se crearán ({vista.lista!.length})</summary>
-                  <ul className="max-h-[240px] overflow-y-auto border-t divide-y text-sm">
-                    {vista.lista!.map((x) => (
-                      <li key={x.nombre} className="px-4 py-1.5">
-                        <span className="font-medium">{x.perfume}</span>{x.oculto && <Oculto />}
+                <div className="border rounded-lg">
+                  <div className="space-y-2 px-4 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">Perfumes ({marcados.size} de {vista.lista!.length} marcados)</p>
+                      <button type="button" disabled={creando || !filtrados.length} onClick={() => marcar(filtrados.map((x) => x.producto_id), !todosMarcados)}
+                        className="text-sm font-medium underline underline-offset-4 disabled:opacity-50">
+                        {todosMarcados ? 'Desmarcar' : 'Marcar'} {buscar.trim() ? 'los que se ven' : 'todos'}
+                      </button>
+                    </div>
+                    <Input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar perfume" className="h-10" disabled={creando} />
+                  </div>
+                  <ul className="max-h-[260px] overflow-y-auto border-t divide-y text-sm">
+                    {filtrados.map((x) => (
+                      <li key={x.producto_id}>
+                        <label className="flex cursor-pointer items-start gap-3 px-4 py-2.5">
+                          <input type="checkbox" className="mt-0.5 h-4 w-4 flex-none" checked={marcados.has(x.producto_id)} disabled={creando}
+                            onChange={(e) => marcar([x.producto_id], e.target.checked)} />
+                          <span className={marcados.has(x.producto_id) ? 'font-medium' : 'text-muted-foreground'}>{x.perfume}{x.oculto && <Oculto />}</span>
+                        </label>
                       </li>
                     ))}
+                    {!filtrados.length && <li className="px-4 py-3 text-muted-foreground">Ningún perfume con ese nombre.</li>}
                   </ul>
-                </details>
+                </div>
               ) : vista.ejemplos.length > 0 ? (
                 <p className="text-xs text-muted-foreground break-words">Ejemplo: {vista.ejemplos.join(' · ')}</p>
               ) : null}
@@ -221,8 +249,8 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
         <DialogFooter className="pt-4 border-t gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={creando}>Cancelar</Button>
           {vista && vista.a_crear > 0 && (
-            <Button onClick={crear} disabled={!precioOk || creando} className="gap-2 bg-foreground text-white hover:bg-black">
-              {creando ? <><Loader2 className="h-4 w-4 animate-spin" /> Creando…</> : <>Crear {vista.a_crear} fórmulas de {num(vista.ml)} ml</>}
+            <Button onClick={crear} disabled={!precioOk || creando || !marcados.size} className="gap-2 bg-foreground text-white hover:bg-black">
+              {creando ? <><Loader2 className="h-4 w-4 animate-spin" /> Creando…</> : <>Crear {marcados.size} {marcados.size === 1 ? 'fórmula' : 'fórmulas'} de {num(vista.ml)} ml</>}
             </Button>
           )}
         </DialogFooter>

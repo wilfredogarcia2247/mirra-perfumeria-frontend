@@ -11,6 +11,7 @@ import { parseApiError } from '@/lib/utils';
 import { Combobox } from "@/components/ui/combobox";
 import { Search, Plus, Trash2, Loader2, DollarSign, ChevronRight, PowerOff, Layers } from 'lucide-react';
 import { CrearTamanoMasivo } from '@/components/CrearTamanoMasivo';
+import { CrearTamanosPerfume } from '@/components/CrearTamanosPerfume';
 import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 
 export default function Formulas() {
@@ -42,6 +43,7 @@ export default function Formulas() {
   // Bulk activate/deactivate modal state
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
   const [crearTamanoOpen, setCrearTamanoOpen] = useState(false);
+  const [crearPerfumeOpen, setCrearPerfumeOpen] = useState(false);
   const [bulkDeactivateQuery, setBulkDeactivateQuery] = useState('');
   const [bulkDeactivateResults, setBulkDeactivateResults] = useState<any[]>([]);
   const [bulkDeactivateSearched, setBulkDeactivateSearched] = useState(false);
@@ -394,8 +396,13 @@ export default function Formulas() {
 
   // Excluir productos sin almacén al mostrar materias primas
   const materias = productos.filter((p) => isMateriaPrima(p) && hasAnyAlmacen(p));
-  // Mostrar solo productos terminados que tengan almacén también
-  const terminados = productos.filter((p) => !isMateriaPrima(p) && hasAnyAlmacen(p));
+  // Productos terminados: los que están en el almacén de venta, aunque también tengan el de materia prima
+  // (antes tener los dos los sacaba de la lista y el personal creaba el perfume otra vez)
+  const ventaAlmacenIds = new Set<number>((almacenes || []).filter((a: any) => String(a.tipo).toLowerCase() === 'venta').map((a: any) => Number(a.id)));
+  const enAlmacenDeVenta = (p: any) =>
+    (Array.isArray(p?.inventario) && p.inventario.some((inv: any) => ventaAlmacenIds.has(Number(inv.almacen_id))))
+    || (Array.isArray(p?.almacenes) && p.almacenes.some((aid: any) => ventaAlmacenIds.has(Number(aid))));
+  const terminados = productos.filter((p) => enAlmacenDeVenta(p) || (!isMateriaPrima(p) && hasAnyAlmacen(p)));
 
   // Prepare options for Combobox
   const terminadosOptions = React.useMemo(() => terminados.map(p => ({
@@ -573,6 +580,14 @@ export default function Formulas() {
             <p className="text-sm text-muted-foreground">Gestión de fórmulas y producción</p>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setCrearPerfumeOpen(true)}
+              className="h-11 px-4 gap-2"
+            >
+              <Plus className="h-4 w-4" />
+              Crear todos los tamaños
+            </Button>
             <Button
               variant="outline"
               onClick={() => setCrearTamanoOpen(true)}
@@ -966,6 +981,7 @@ export default function Formulas() {
         </Dialog>
 
         <CrearTamanoMasivo open={crearTamanoOpen} onOpenChange={setCrearTamanoOpen} onCreado={recargarLista} />
+        <CrearTamanosPerfume open={crearPerfumeOpen} onOpenChange={setCrearPerfumeOpen} onCreado={recargarLista} />
 
         {/* Bulk deactivate dialog */}
         <Dialog open={bulkDeactivateOpen} onOpenChange={(open) => { setBulkDeactivateOpen(open); if (!open) resetBulkDeactivateModal(); }}>
