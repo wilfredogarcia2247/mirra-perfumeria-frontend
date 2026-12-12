@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { getCrearTamano, crearTamanoMasivo } from '@/integrations/api';
 import { parseApiError } from '@/lib/utils';
+import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 
 type Tamano = { ml: number; faltan: number };
 type Vista = {
@@ -30,6 +31,8 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
   onOpenChange: (open: boolean) => void;
   onCreado: () => void | Promise<void>;
 }) {
+  // El costo solo lo ve quien tiene Contabilidad (Admin); a los demás el servidor no lo manda
+  const verCostos = usePuedeVerCostos();
   const [tamanos, setTamanos] = useState<Tamano[] | null>(null);
   const [ml, setMl] = useState<number | null>(null);
   const [vista, setVista] = useState<Vista | null>(null);
@@ -125,7 +128,7 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
                   <li>{num(r.esencia_g)} g de la esencia de cada perfume</li>
                   {r.alcohol_ml > 0 && <li>{num(r.alcohol_ml)} ml de {vista.alcohol}</li>}
                   {r.fijador_g > 0 && <li>{num(r.fijador_g)} g de {vista.fijador}</li>}
-                  <li>Costo: {r.costo != null ? `${num(r.costo)} USDT` : 'sin calcular'}</li>
+                  {verCostos && <li>Costo: {r.costo != null ? `${num(r.costo)} USDT` : 'sin calcular'}</li>}
                 </ul>
               </div>
 
