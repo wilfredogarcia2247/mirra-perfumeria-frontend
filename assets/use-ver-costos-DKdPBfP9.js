@@ -1,0 +1,1 @@
+import{r as e}from"./vendor-CBVX8kNX.js";import{Y as r,Z as t,_ as i}from"./App-BIaN6mIq.js";function u(){const{token:s}=r(),{hasPermission:o}=t();return e.useMemo(()=>i(s)||o("contabilidad"),[s,o])}export{u};
