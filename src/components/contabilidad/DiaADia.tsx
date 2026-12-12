@@ -1,15 +1,16 @@
 // Gastos del día a día de la tienda (MRW, papelería, agua, otros): totales del mes y relación con filtro por semana.
 import React, { useEffect, useMemo, useState } from 'react';
-import { GastoContable, ResumenContable, diaCorto, iniciales, montoConEquivalencia, nombreMesSolo, semanasParaFiltro, usd2 } from './formato';
+import { GastoContable, ResumenContable, diaCorto, iniciales, montoConEquivalencia, nombreCuenta, nombreMesSolo, semanasParaFiltro, usd2 } from './formato';
 import { BotonFoto, Ico, Paginador, recortar, useEsTelefono } from './partes';
 
 const META: Record<string, { nombre: string; uni: [string, string]; ico: React.ReactNode }> = {
   mrw: { nombre: 'Delivery a MRW', uni: ['gasto', 'gastos'], ico: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.6" /><circle cx="17" cy="17.5" r="1.6" /></> },
+  delivery: { nombre: 'Delivery a clientes', uni: ['pago', 'pagos'], ico: <><circle cx="6" cy="17" r="2.4" /><circle cx="18" cy="17" r="2.4" /><path d="M8.4 17h7.2M15.6 17l-2-9h3M6 14.6V11h8.3M4 8h5v3H4z" /></> },
   papeleria: { nombre: 'Papelería', uni: ['compra', 'compras'], ico: <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" /> },
   agua: { nombre: 'Agua', uni: ['botellón', 'botellones'], ico: <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" /> },
   otros: { nombre: 'Otros', uni: ['gasto', 'gastos'], ico: <><circle cx="6" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="18" cy="12" r="1.6" /></> },
 };
-const ORDEN = ['mrw', 'papeleria', 'agua', 'otros'];
+const ORDEN = ['mrw', 'delivery', 'papeleria', 'agua', 'otros'];
 
 /** ¿Puede corregirlo quien mira? Admin: si el mes está abierto. Tienda: solo lo suyo y del mismo día. */
 export function puedeCorregir(r: ResumenContable, g: GastoContable): boolean {
@@ -38,7 +39,7 @@ export default function DiaADia({ r, onAnotar, onEditar, onVerFoto }: {
   useEffect(() => { setSemana(-1); setPagina(1); }, [r.mes]);
 
   const porCat = useMemo(() => {
-    const m: Record<string, GastoContable[]> = { mrw: [], papeleria: [], agua: [], otros: [] };
+    const m: Record<string, GastoContable[]> = { mrw: [], delivery: [], papeleria: [], agua: [], otros: [] };
     for (const g of r.dia) (m[g.categoria || 'otros'] || m.otros).push(g);
     for (const k of ORDEN) m[k].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || b.id - a.id);
     return m;
@@ -71,6 +72,7 @@ export default function DiaADia({ r, onAnotar, onEditar, onVerFoto }: {
             <button type="button" key={k} className={`dia${k === sel ? ' on' : ''}`} onClick={() => { setSel(k); setSemana(-1); setPagina(1); }}>
               <span className="nd"><svg className="ico" viewBox="0 0 24 24">{META[k].ico}</svg>{META[k].nombre}</span>
               <b>{usd2(suma(l))}</b>
+              {k === 'delivery' && <small>No resta: lo paga el cliente</small>}
               <small>{n ? `${n} ${META[k].uni[n === 1 ? 0 : 1]} · último el ${diaCorto(l[0].fecha)}` : 'Nada anotado aún'}</small>
               <span className="vr">{k === sel ? 'Viendo la relación ↓' : 'Ver relación'}</span>
             </button>
@@ -95,7 +97,7 @@ export default function DiaADia({ r, onAnotar, onEditar, onVerFoto }: {
               return (
                 <tr key={g.id}>
                   <td>{diaCorto(g.fecha)}{g.fecha === r.hoy ? <> <span className="auto">HOY</span></> : null}</td>
-                  <td><div className="des">{g.descripcion || meta.nombre}</div>{g.guia ? <div className="det">Guía {g.guia}</div> : null}</td>
+                  <td><div className="des">{g.descripcion || meta.nombre}</div>{g.guia ? <div className="det">Guía {g.guia}</div> : null}{sel === 'delivery' && g.cuenta ? <div className="det">Salió de {nombreCuenta(r.cuentas, g.cuenta)}</div> : null}</td>
                   <td className="num"><span className="mon">{m.arriba}{m.abajo ? <small>{m.abajo}</small> : null}</span></td>
                   <td><Quien nombre={g.creado_por_nombre} /></td>
                   <td><BotonFoto url={g.foto_url} onVer={onVerFoto} /></td>

@@ -1,6 +1,8 @@
 // Cifras grandes del mes, "¿Cómo se llegó a lo que te quedó?" e indicadores (vista Admin).
 import React, { useState } from 'react';
-import { ResumenContable, diaLargo, mesAnterior, nombreMesSolo, porcentaje, usd } from './formato';
+import { toast } from 'sonner';
+import { corregirRecargoContable } from '@/integrations/api';
+import { ResumenContable, diaCorto, diaLargo, mensajeError, mesAnterior, nombreMesSolo, porcentaje, usd, usd2 } from './formato';
 import { Caja } from './partes';
 
 function Cambio({ v, mes }: { v: number | null | undefined; mes: string }) {
@@ -8,9 +10,25 @@ function Cambio({ v, mes }: { v: number | null | undefined; mes: string }) {
   return <> · <span className={v >= 0 ? 'sube' : 'baja'}>{v >= 0 ? '▲' : '▼'} {Math.abs(Math.round(v))}%</span> vs {nombreMesSolo(mesAnterior(mes))}</>;
 }
 
-export default function Cifras({ r }: { r: ResumenContable }) {
+export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: () => void }) {
   const [verSinCosto, setVerSinCosto] = useState(false);
+  const [verRecargos, setVerRecargos] = useState(false);
+  const [corrigiendo, setCorrigiendo] = useState<number | null>(null);
+  const corregir = async (id: number, delivery: boolean) => {
+    setCorrigiendo(id);
+    try {
+      await corregirRecargoContable(id, delivery);
+      toast.success(delivery ? 'Ahora cuenta como delivery: no suma' : 'Ya no es delivery: suma a lo que te quedó');
+      onCambio();
+    } catch (e) { toast.error(mensajeError(e)); } finally { setCorrigiendo(null); }
+  };
   const c = r.cifras!;
+  const recargos = r.recargos || [];
+  const recargosOtros = recargos.filter((x) => !x.delivery);
+  const recargosDelivery = recargos.filter((x) => x.delivery);
+  const pagosDelivery = r.dia.filter((x) => x.categoria === 'delivery').length;
+  // ¿Un recargo anotado también a mano en Otros ingresos? Contaría dos veces.
+  const ingresosRepetidos = recargosOtros.length ? (r.ingresos || []).filter((i) => /recargo|bolsa/i.test(`${i.concepto} ${i.nota || ''}`)) : [];
   const ind = r.indicadores!;
   const enCurso = r.hoy.slice(0, 7) === r.mes && !r.cerrado;
   const nombre = nombreMesSolo(r.mes);
@@ -94,6 +112,13 @@ export default function Cifras({ r }: { r: ResumenContable }) {
           <ul className="res">
             <li><span className="s">+</span><span className="n">Ventas cobradas</span><span className="v">{usd(c.ventas)}</span>
               <span className="d">Pedidos completados con pago. Sin regalías ni delivery (el delivery entra y sale igual).</span></li>
+            {(c.recargos_otros || 0) > 0 && (
+              <li><span className="s">+</span><span className="n">Recargos cobrados</span><span className="v">{usd(c.recargos_otros)}</span>
+                <span className="d">Bolsas de regalo y otros recargos de los pedidos. Sin delivery. <button type="button" className="verMas" onClick={() => setVerRecargos(true)}>Ver pedidos</button></span>
+                {ingresosRepetidos.length > 0 && (
+                  <span className="alerta">⚠ En Otros ingresos también hay: {ingresosRepetidos.map((i) => `${i.concepto} ${usd(i.monto_usd)}`).join(' · ')}. Los recargos ya suman solos: si es el mismo dinero, bórralo de Otros ingresos para que no sume dos veces.</span>
+                )}</li>
+            )}
             {c.ingresos_extra > 0 && (
               <li><span className="s">+</span><span className="n">Otros ingresos</span><span className="v">{usd(c.ingresos_extra)}</span>
                 <span className="d">Dinero que entró y no es venta.</span></li>
@@ -116,6 +141,11 @@ export default function Cifras({ r }: { r: ResumenContable }) {
                     : hayPrestamo ? 'Sin cuota de préstamo este mes.' : 'Lo que debería sumar el banco en el mes.'}</span></li>
           </ul>
           <ul className="res datos">
+            {((c.delivery_pagado || 0) > 0 || (c.delivery_cobrado || 0) > 0) && (
+              <li><span className="s" /><span className="n">Salió en delivery a clientes</span><span className="v">{usd(c.delivery_pagado)}</span>
+                <span className="d">Solo dato, no resta: lo pagan los clientes en su pedido. {pagosDelivery === 1 ? '1 pago anotado' : `${pagosDelivery} pagos anotados`} en el día a día.
+                  {' '}Cobrado a clientes: {usd(c.delivery_cobrado)}.{recargosDelivery.length > 0 && <> <button type="button" className="verMas" onClick={() => setVerRecargos(true)}>Ver pedidos</button></>}</span></li>
+            )}
             <li><span className="s" /><span className="n">Costo de lo vendido</span><span className="v">{usd(c.costo_vendido)}</span>
               <span className="d">Solo dato, no resta (la esencia ya restó al comprar la mercancía). Margen por frasco: {porcentaje(c.margen_bruto)} ({usd(c.ganancia_bruta)}).</span>
               {c.frascos_sin_costo > 0 && (
@@ -196,6 +226,28 @@ export default function Cifras({ r }: { r: ResumenContable }) {
           </div>
         </div>
       </div>
+
+      <Caja abierta={verRecargos} onCerrar={() => setVerRecargos(false)}>
+        <div className="caja" role="dialog" aria-label="Recargos de los pedidos">
+          <h3>Recargos de los pedidos</h3>
+          <p>Se separan por el motivo escrito en el pedido. Si alguno quedó del lado equivocado, cámbialo aquí: el pedido no se toca.</p>
+          <div className="recs">
+            {([['Suman a lo que te quedó', recargosOtros], ['Delivery: no suma ni resta', recargosDelivery]] as const).map(([t, l]) => (l.length > 0 && (
+              <React.Fragment key={t}>
+                <div className="recT"><b>{t}</b><b>{usd2(l.reduce((s, x) => s + x.monto, 0))}</b></div>
+                {l.map((x) => (
+                  <div className="rec" key={x.id}>
+                    <span><a href={`/pedidos?pedido=${x.pedido_id}`}>N.º {x.pedido_id}</a> · {x.motivo}<small>{diaCorto(x.fecha)}{x.cliente ? ` · ${x.cliente}` : ''}</small></span>
+                    <span className="recM"><b>{usd2(x.monto)}</b>
+                      {!r.cerrado && <button type="button" className="verMas" disabled={corrigiendo === x.id} onClick={() => corregir(x.id, !x.delivery)}>{x.delivery ? 'No es delivery' : 'Es delivery'}</button>}</span>
+                  </div>
+                ))}
+              </React.Fragment>
+            )))}
+          </div>
+          <div className="bt2"><button type="button" className="btn" onClick={() => setVerRecargos(false)}>Cerrar</button></div>
+        </div>
+      </Caja>
 
       <Caja abierta={verSinCosto} onCerrar={() => setVerSinCosto(false)}>
         <div className="caja">

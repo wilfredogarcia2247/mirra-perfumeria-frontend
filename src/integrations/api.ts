@@ -1833,6 +1833,10 @@ export async function getCostosFrasco() {
 export async function guardarCostosFrasco(data: Record<string, unknown>) {
   return apiFetch('/contabilidad/costos', { method: 'PUT', body: jsonBody(data) });
 }
+/** Corrige si un recargo de un pedido cuenta como delivery (no suma) o no. No cambia el pedido. */
+export async function corregirRecargoContable(id: number, delivery: boolean) {
+  return apiFetch(`/contabilidad/recargos/${id}`, { method: 'PUT', body: JSON.stringify({ delivery }) });
+}
 export async function cerrarMesContable(mes: string) {
   return apiFetch(`/contabilidad/meses/${mes}/cerrar`, { method: 'POST' });
 }

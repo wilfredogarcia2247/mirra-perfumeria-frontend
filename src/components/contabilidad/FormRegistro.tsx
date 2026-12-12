@@ -27,12 +27,14 @@ export interface PedidoRegistro {
 
 const CHIPS_DIA = [
   { chip: 'dia:mrw', etiqueta: 'Envío MRW' },
+  { chip: 'dia:delivery', etiqueta: 'Delivery a clientes' },
   { chip: 'dia:papeleria', etiqueta: 'Papelería' },
   { chip: 'dia:agua', etiqueta: 'Agua' },
   { chip: 'dia:otros', etiqueta: 'Otros' },
 ];
 const AYUDA: Record<string, string> = {
   'dia:mrw': 'Lo que pone Mirra para los envíos: traslado a MRW, cajas, burbuja, cinta. El envío en sí lo paga el cliente.',
+  'dia:delivery': 'Lo que se le paga al domiciliario cuando el cliente ya pagó el delivery en su pedido. Se ve cuánto salió, pero no resta. Si lo pagó la tienda, anótalo en Otros.',
   'dia:papeleria': 'Se suma sola en la relación de papelería del mes.',
   'dia:agua': 'Cada botellón por separado. Se suma solo en el mes.',
   'dia:otros': 'Gastos pequeños de la tienda que no son de los otros tipos.',
@@ -203,7 +205,7 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
       {(!esIngreso || concepto === 'Otro') && (
         <div className="campo"><label>Descripción{!esIngreso && clase === 'dia' ? <span className="muted" style={{ fontWeight: 400 }}> (opcional)</span> : null}</label>
           <input value={descripcion} onChange={(e) => setDescripcion(e.target.value)}
-            placeholder={esIngreso ? 'Ej.: Venta de un mueble' : clase === 'compra' ? 'Ej.: Pedido de esencias al proveedor' : clase === 'otro' ? 'Ej.: Reparación del aire acondicionado' : 'Ej.: Traslado a la oficina de MRW'} /></div>
+            placeholder={esIngreso ? 'Ej.: Venta de un mueble' : clase === 'compra' ? 'Ej.: Pedido de esencias al proveedor' : clase === 'otro' ? 'Ej.: Reparación del aire acondicionado' : categoria === 'delivery' ? 'Ej.: Pedidos 4401 y 4403' : 'Ej.: Traslado a la oficina de MRW'} /></div>
       )}
 
       <CampoMonto moneda={moneda} setMoneda={setMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa={admin} />

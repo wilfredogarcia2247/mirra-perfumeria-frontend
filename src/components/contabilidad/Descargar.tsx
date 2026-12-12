@@ -86,6 +86,7 @@ export async function armarExcel(r: ResumenContable) {
   };
   if (c) {
     linea('Ventas cobradas', c.ventas, `${c.pedidos} pedidos · ${c.frascos} frascos (sin regalías ni delivery)`, true);
+    linea('+ Recargos cobrados', c.recargos_otros || 0, 'Bolsas de regalo y otros recargos de los pedidos (sin delivery)');
     linea('+ Otros ingresos', c.ingresos_extra, 'No son ventas');
     linea('− Gastos del mes', c.gastos_mes, '', true);
     linea('     Gastos mensuales', c.gastos_detalle.mensuales);
@@ -102,6 +103,8 @@ export async function armarExcel(r: ResumenContable) {
     res.addRow([]);
     linea('Pendiente por pagar (mensuales y sueldos)', c.pendiente_por_pagar);
     res.addRow(['Solo datos (no restan)']).font = { bold: true };
+    linea('Salió en delivery a clientes', c.delivery_pagado || 0, 'Lo pagan los clientes en su pedido');
+    linea('Delivery cobrado a clientes', c.delivery_cobrado || 0, 'Recargos de delivery de los pedidos');
     linea('Costo de lo vendido', c.costo_vendido, c.frascos_sin_costo ? `${c.frascos_sin_costo} frascos sin costo en la fórmula` : 'De las fórmulas');
     linea('Ganancia por frasco (ventas − costo)', c.ganancia_bruta, `Margen ${porcentaje(c.margen_bruto)}`);
     linea('Regalías (costo)', c.regalias_costo);
@@ -167,7 +170,19 @@ export async function armarExcel(r: ResumenContable) {
   const catNombre = (id: string | null) => r.categorias_dia.find((x) => x.id === id)?.nombre || 'Otros';
   hoja('Día a día', colsGasto([
     { header: 'Tipo', key: 'cat', width: 16 }, { header: 'Descripción', key: 'des', width: 28 }, { header: 'Guía MRW', key: 'guia', width: 16 },
-  ]), r.dia.map((g) => filaGasto(g, { cat: catNombre(g.categoria), des: g.descripcion || '', guia: g.guia || '' })), 'usd');
+  ]), r.dia.filter((g) => g.categoria !== 'delivery').map((g) => filaGasto(g, { cat: catNombre(g.categoria), des: g.descripcion || '', guia: g.guia || '' })), 'usd');
+
+  // Aparte: no resta (lo paga el cliente)
+  hoja('Delivery a clientes', colsGasto([{ header: 'Descripción', key: 'des', width: 30 }]),
+    r.dia.filter((g) => g.categoria === 'delivery').map((g) => filaGasto(g, { des: g.descripcion || '' })), 'usd');
+
+  hoja('Recargos de pedidos', [
+    { header: 'Fecha', key: 'fecha', width: 12, fmt: FECHA }, { header: 'Pedido', key: 'ped', width: 10 },
+    { header: 'Cliente', key: 'cli', width: 26 }, { header: 'Motivo', key: 'mot', width: 28 },
+    { header: 'Suma $', key: 'usd', width: 12, fmt: DOLAR }, { header: 'Delivery $ (no suma)', key: 'del', width: 20, fmt: DOLAR },
+  ], (r.recargos || []).map((x) => ({
+    fecha: fechaXls(x.fecha), ped: x.pedido_id, cli: x.cliente || '', mot: x.motivo, usd: x.delivery ? null : x.monto, del: x.delivery ? x.monto : null,
+  })), 'usd');
 
   hoja('Compras y otros', colsGasto([
     { header: 'Tipo', key: 'tipo', width: 22 }, { header: 'Descripción', key: 'des', width: 30 },
@@ -216,6 +231,7 @@ export function htmlResumen(r: ResumenContable): string {
   const pasos = c ? [
     fila('Ventas cobradas', usd2(c.ventas), 'f'),
     fila(`<small>${c.pedidos} pedidos · ${c.frascos} frascos · sin regalías ni delivery</small>`, ''),
+    ...((c.recargos_otros || 0) > 0 ? [fila('+ Recargos cobrados <small>(bolsas de regalo y otros, sin delivery)</small>', usd2(c.recargos_otros))] : []),
     ...(c.ingresos_extra > 0 ? [fila('+ Otros ingresos <small>(no son ventas)</small>', usd2(c.ingresos_extra))] : []),
     fila('− Gastos del mes', usd2(c.gastos_mes)),
     fila(`<small>Mensuales ${usd2(c.gastos_detalle.mensuales)} · sueldos ${usd2(c.gastos_detalle.sueldos)} · día a día ${usd2(c.gastos_detalle.dia_a_dia)} · mercancía ${usd2(c.gastos_detalle.mercancia)} · comisiones pagadas ${usd2(c.gastos_detalle.comisiones || 0)} · otros ${usd2(c.gastos_detalle.otros)}</small>`, ''),
@@ -227,6 +243,7 @@ export function htmlResumen(r: ResumenContable): string {
   ].join('') : '';
   const extra = c ? [
     fila('Pendiente por pagar (mensuales y sueldos)', usd2(c.pendiente_por_pagar)),
+    ...((c.delivery_pagado || 0) > 0 || (c.delivery_cobrado || 0) > 0 ? [fila(`Salió en delivery a clientes <small>(no resta; cobrado a clientes ${usd2(c.delivery_cobrado)})</small>`, usd2(c.delivery_pagado))] : []),
     fila(`Costo de lo vendido <small>(solo dato; margen ${porcentaje(c.margen_bruto)})</small>`, usd2(c.costo_vendido)),
     fila('Regalías <small>(costo, solo dato)</small>', usd2(c.regalias_costo)),
     fila('Comisiones ganadas por influencers <small>(restan cuando se pagan)</small>', usd2(c.comisiones_ganadas)),
@@ -252,7 +269,7 @@ export function htmlResumen(r: ResumenContable): string {
     <td>${sPag.length === filasS.length ? 'Pagado' : '<b class="p">Faltan pagos</b>'}</td><td class="cta"></td>
     <td class="n">${usd2(sPag.reduce((s, f) => s + f.monto_usd, 0))}${sPag.some((f) => f.monto_bs) ? `<small>${bs(sPag.reduce((s, f) => s + (f.monto_bs || 0), 0))}</small>` : ''}${sPag.length < filasS.length ? `<small>de ${usd2(filasS.reduce((s, f) => s + f.monto_usd, 0))} previstos</small>` : ''}</td></tr>` : '';
 
-  const dia = r.categorias_dia.map((cat) => {
+  const dia = r.categorias_dia.filter((cat) => !cat.no_resta).map((cat) => {
     const l = r.dia.filter((g) => g.categoria === cat.id);
     return l.length ? fila(`${esc(cat.nombre)} <small>(${l.length})</small>`, usd2(l.reduce((s, g) => s + g.monto_usd, 0))) : '';
   }).join('');

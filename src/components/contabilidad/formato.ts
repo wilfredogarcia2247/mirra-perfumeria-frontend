@@ -61,7 +61,7 @@ export interface ResumenContable {
   hoy: string;
   cerrado: boolean;
   cuentas: Cuenta[];
-  categorias_dia: { id: string; nombre: string }[];
+  categorias_dia: { id: string; nombre: string; no_resta?: boolean }[];
   usuario_id?: number;
   cifras?: {
     ventas: number; pedidos: number; frascos: number; costo_vendido: number; frascos_sin_costo: number;
@@ -70,6 +70,7 @@ export interface ResumenContable {
     regalias_costo: number; comisiones_ganadas: number;
     te_quedo: number; prestamo_pagado: number; te_quedo_con_prestamo: number; pendiente_por_pagar: number;
     compras_mercancia: number; ingresos_extra: number;
+    recargos_otros?: number; delivery_cobrado?: number; delivery_pagado?: number;
     vs_anterior: { ventas: number | null; te_quedo: number | null } | null;
   };
   indicadores?: {
@@ -86,6 +87,8 @@ export interface ResumenContable {
     pagos: { id: number; colaborador: string | null; monto: number; referencia: string | null; fecha: string; desde: string | null; hasta: string | null }[];
     repetidas_en_otros: { id: number; descripcion: string | null; monto_usd: number }[];
   };
+  /** Recargos de los pedidos del mes; los de delivery no suman a "Te quedó" */
+  recargos?: { id: number; pedido_id: number; fecha: string; cliente: string | null; motivo: string; monto: number; delivery: boolean }[];
   mensuales?: GastoContable[];
   sueldos?: { semanas: { inicio: string; fin: string }[]; empleados: Empleado[]; filas: FilaSueldo[] };
   dia: GastoContable[];
