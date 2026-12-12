@@ -24,17 +24,13 @@ export default defineConfig(({ mode }) => ({
     assetsDir: "assets",
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ["react", "react-dom", "react-router-dom"],
-          // Eliminamos el comodín que causa problemas
-          vendor: [
-            "@radix-ui/react-dialog",
-            "@radix-ui/react-dropdown-menu",
-            "@radix-ui/react-label",
-            "@radix-ui/react-slot",
-            "@radix-ui/react-accordion"
-            // Agrega aquí otros componentes de Radix UI que estés usando
-          ]
+        // React y todo lo que lo acompaña van siempre juntos en "react". Si React queda
+        // en otro archivo que a su vez usa este, la página arranca en blanco
+        // (pasó al actualizar rollup a 4.70, 2026-12-12).
+        manualChunks(id) {
+          if (!id.includes("node_modules")) return;
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run[\\/]router)[\\/]/.test(id)) return "react";
+          if (/[\\/]node_modules[\\/]@radix-ui[\\/]react-(dialog|dropdown-menu|label|slot|accordion)[\\/]/.test(id)) return "vendor";
         }
       }
     }
