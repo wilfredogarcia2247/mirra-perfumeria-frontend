@@ -1,1 +1,0 @@
-import{r,j as t,G as a}from"./vendor-CBVX8kNX.js";import{I as i,bC as l}from"./App-BIaN6mIq.js";const m=l("text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"),d=r.forwardRef(({className:s,...e},o)=>t.jsx(a,{ref:o,className:i(m(),s),...e}));d.displayName=a.displayName;export{d as L};
