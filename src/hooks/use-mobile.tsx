@@ -20,7 +20,7 @@ export function useIsMobile() {
 
 // Tablet en vertical (p. ej. Redmi Pad 2, ~800 px): pantalla táctil, ancha y alta.
 // Misma condición que la variante `tabletv` de tailwind.config.ts.
-const TABLET_VERTICAL = "(pointer: coarse) and (min-width: 700px) and (max-width: 1023px) and (min-height: 600px)";
+const TABLET_VERTICAL = "(pointer: coarse) and (min-width: 700px) and (max-width: 1023px) and (min-height: 480px)";
 
 export function useIsTabletVertical() {
   // Se lee de entrada para que el menú lateral no aparezca abierto un instante y luego se esconda

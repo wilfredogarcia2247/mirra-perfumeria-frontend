@@ -2469,10 +2469,10 @@ export default function Pedidos() {
         <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
           {/* En teléfonos (menos de 640 px) todo el detalle se desliza junto y solo los botones quedan fijos abajo;
               antes los datos de arriba y los botones tapaban los productos. Desde sm (PC) queda como siempre.
-              Tablet (tablet:): igual que el teléfono; con datos y botones fijos a los productos les quedaba muy poco espacio.
+              Tablet (tablet:): igual que el teléfono (y el teléfono acostado, bajo:); con datos y botones fijos a los productos les quedaba muy poco espacio.
               PC grande (desde 1280 px): la ventana usa casi todo el ancho, hasta 1440 px (pedido del dueño).
               PC y tablet: la altura es la del contenido (con pocos productos queda más baja), con el mismo tope de antes. */}
-          <DialogContent className={`max-w-6xl xl:max-w-[1440px] h-[100dvh] sm:h-auto sm:max-h-[90vh] xl:max-h-[94vh] tablet:h-auto tablet:max-h-[96dvh] w-full sm:w-auto xl:w-[calc(100vw-64px)] tabletv:w-[calc(100vw-24px)] flex flex-col p-0 gap-0 bg-[#fcfbfa] shadow-2xl overflow-y-auto overscroll-contain sm:overflow-hidden tablet:overflow-y-auto rounded-none sm:rounded-2xl transition-all duration-200`}>
+          <DialogContent className={`max-w-6xl xl:max-w-[1440px] h-[100dvh] sm:h-auto sm:max-h-[90vh] xl:max-h-[94vh] tablet:h-auto tablet:max-h-[96dvh] w-full sm:w-auto xl:w-[calc(100vw-64px)] tabletv:w-[calc(100vw-24px)] flex flex-col p-0 gap-0 bg-[#fcfbfa] shadow-2xl overflow-y-auto overscroll-contain sm:overflow-hidden tablet:overflow-y-auto bajo:overflow-y-auto rounded-none sm:rounded-2xl transition-all duration-200`}>
             <DialogHeader className="p-5 text-left tableth:px-5 tableth:py-3 border-b border-border shrink-0 bg-card z-10 space-y-2 tableth:space-y-1.5">
               <DialogTitle className="font-bell-mt text-[26px] font-normal tracking-normal text-foreground flex items-center gap-2.5">
                 <span>Pedido #{selectedPedido?.id ?? ''}</span>
@@ -2649,7 +2649,7 @@ export default function Pedidos() {
               )}
             </DialogHeader>
 
-            <div id="modal-scroll-container" className={`flex-none sm:flex-1 sm:overflow-y-auto tablet:flex-none tablet:overflow-visible p-4 sm:p-6 bg-[#f8f6f4] space-y-5 sm:min-h-0 ${showPaymentInline ? 'hidden' : ''}`}>
+            <div id="modal-scroll-container" className={`flex-none sm:flex-1 sm:overflow-y-auto tablet:flex-none tablet:overflow-visible bajo:flex-none bajo:overflow-visible p-4 sm:p-6 bg-[#f8f6f4] space-y-5 sm:min-h-0 ${showPaymentInline ? 'hidden' : ''}`}>
               {detailLoading ? (
                 <div className="flex items-center justify-center py-20 text-gray-400">
                   <Loader2 className="w-8 h-8 animate-spin mr-2" />
@@ -3337,7 +3337,7 @@ export default function Pedidos() {
 
             {/* Formulario de registro de pago embebido en el detalle del pedido (se muestra dentro del dialog) */}
             {selectedPedido && showPaymentInline && (
-              <div className="flex-none sm:flex-1 sm:min-h-0 p-0 sm:overflow-y-auto">
+              <div className="flex-none sm:flex-1 sm:min-h-0 p-0 sm:overflow-y-auto bajo:flex-none bajo:overflow-visible">
                 <PaymentByBank
                   embedded={true}
                   pedidoId={selectedPedido?.id ?? 0}

@@ -15,11 +15,14 @@ export default {
     extend: {
       // Tablets (p. ej. Redmi Pad 2 en la tienda): pantalla táctil, ancha y alta. No aplica en PC (mouse)
       // ni en celulares (angostos, o bajos cuando están acostados).
+      // Alto mínimo 480 (no 600): acostada, las barras de Android y del navegador la dejan por debajo de 600.
+      //   bajo: teléfono acostado
       //   tablet:  vertical y horizontal · tabletv: solo vertical (~800 px) · tableth: solo horizontal (~1280 px)
       screens: {
-        tablet: { raw: '(pointer: coarse) and (min-width: 700px) and (min-height: 600px)' },
-        tabletv: { raw: '(pointer: coarse) and (min-width: 700px) and (max-width: 1023px) and (min-height: 600px)' },
-        tableth: { raw: '(pointer: coarse) and (min-width: 1024px) and (min-height: 600px)' },
+        tablet: { raw: '(pointer: coarse) and (min-width: 700px) and (min-height: 480px)' },
+        bajo: { raw: '(pointer: coarse) and (min-width: 640px) and (max-height: 479px)' },
+        tabletv: { raw: '(pointer: coarse) and (min-width: 700px) and (max-width: 1023px) and (min-height: 480px)' },
+        tableth: { raw: '(pointer: coarse) and (min-width: 1024px) and (min-height: 480px)' },
       },
       fontFamily: {
         // Bell MT no viene de Google Fonts: donde no esté instalada (teléfonos) se usa Georgia o la serif del sistema
