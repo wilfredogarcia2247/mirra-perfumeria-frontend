@@ -15,6 +15,16 @@ import { getBancos, registrarDepositoCashea, deshacerDepositoCashea, getCasheaDe
 
 export const MORADO = '#5b3fa0';
 
+/** Botón pequeño para abrir el pedido (la fila ya no abre el pedido: así se puede copiar el texto). */
+export function IrAlPedido({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="inline-flex h-7 items-center whitespace-nowrap rounded-full border border-border bg-card px-2.5 text-[11.5px] font-semibold text-foreground hover:bg-[#f6f0e6]">
+      Ir al pedido →
+    </button>
+  );
+}
+
 type Parte = {
   clave: string; pago_id: number; pedido_id: number | null; cliente: string | null; dia: string; cuotas: number | null; orden: string | null;
   financiado: number; inicial: { moneda: string; monto: number }[]; cancelado: boolean;
@@ -167,8 +177,7 @@ export default function CasheaCobro({ datos, puedeDepositar, onCambio }: { datos
         {abierta && (
           <div className="border-t border-border bg-[#fdfbf7]">
             {s.partes.map((p) => (
-              <button key={p.clave} type="button" onClick={() => p.pedido_id && navigate(`/pedidos?pedido=${p.pedido_id}`)}
-                className="flex w-full justify-between gap-3 border-b border-[#f0e9de] px-4 py-2.5 text-left text-[13px] last:border-0 hover:bg-[#fbf7f0]">
+              <div key={p.clave} className="flex w-full justify-between gap-3 border-b border-[#f0e9de] px-4 py-2.5 text-left text-[13px] last:border-0">
                 <span className="min-w-0">
                   <b className="font-semibold">N.º {p.pedido_id} · {p.cliente || 'Sin nombre'}</b>
                   {p.cancelado && <span className="ml-1.5 whitespace-nowrap rounded-full bg-[#fbeceb] px-2 py-px text-[11px] font-semibold text-[#b3261e]">Pedido cancelado</span>}
@@ -178,8 +187,11 @@ export default function CasheaCobro({ datos, puedeDepositar, onCambio }: { datos
                     {p.inicial.length ? ` · inicial ${p.inicial.map((i) => (i.moneda === 'Bs' ? `Bs ${nf(i.monto)}` : `${i.moneda} ${nf(i.monto)}`)).join(' + ')}` : ''}
                   </span>
                 </span>
-                <b className={`shrink-0 tabular-nums ${p.cancelado ? 'text-muted-foreground line-through' : ''}`}>{usd(p.monto)}</b>
-              </button>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <b className={`tabular-nums ${p.cancelado ? 'text-muted-foreground line-through' : ''}`}>{usd(p.monto)}</b>
+                  {p.pedido_id ? <IrAlPedido onClick={() => navigate(`/pedidos?pedido=${p.pedido_id}`)} /> : null}
+                </span>
+              </div>
             ))}
           </div>
         )}

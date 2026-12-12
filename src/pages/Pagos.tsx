@@ -6,7 +6,7 @@ import { Layout } from '@/components/Layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { getPagosLista, getCasheaPorCobrar } from '@/integrations/api';
-import CasheaCobro, { DatosCashea, MORADO } from '@/components/CasheaCobro';
+import CasheaCobro, { DatosCashea, MORADO, IrAlPedido } from '@/components/CasheaCobro';
 import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 
 // Finanzas → Pagos (2026-12-12, maqueta maquetas/estilo-nuevo/panel-pagos.html aprobada por el dueño):
@@ -358,18 +358,19 @@ export default function Pagos() {
                         <th className="px-3.5 py-2.5 font-semibold">Banco</th>
                         <th className="px-3.5 py-2.5 text-right font-semibold">Monto</th>
                         <th className="px-3.5 py-2.5 font-semibold">Registró</th>
+                        <th className="px-3.5 py-2.5"><span className="sr-only">Pedido</span></th>
                       </tr>
                     </thead>
                     <tbody>
                       {grupos.map((g) => [
                         <tr key={`d-${g.dia}`} className="border-b border-border bg-[#f6f0e6] text-xs text-muted-foreground">
-                          <td colSpan={6} className="px-3.5 py-2">
+                          <td colSpan={7} className="px-3.5 py-2">
                             <span className="font-semibold text-foreground">{nombreDia(g.dia)}</span> · {g.n} pago{g.n === 1 ? '' : 's'}
                             <span className="float-right font-semibold text-foreground">{g.total.join(' · ')}</span>
                           </td>
                         </tr>,
                         ...g.pagos.map((p) => (
-                          <tr key={p.id} onClick={() => abrirPedido(p)} className="cursor-pointer border-b border-[#f0e9de] last:border-0 hover:bg-[#fbf7f0]">
+                          <tr key={p.id} className="border-b border-[#f0e9de] last:border-0 hover:bg-[#fbf7f0]">
                             <td className="whitespace-nowrap px-3.5 py-2.5 tabular-nums text-muted-foreground">{hora(p.fecha)}</td>
                             <td className="px-3.5 py-2.5">
                               <p className="font-semibold">{p.pedido_id ? `N.º ${p.pedido_id}` : p.tipo === 'deposito_cashea' ? 'Depósito de Cashea' : 'Sin pedido'}<Cancelado p={p} /><TagCashea p={p} /></p>
@@ -384,6 +385,7 @@ export default function Pagos() {
                             </td>
                             <td className="px-3.5 py-2.5 text-right">{montoCon(p, true)}</td>
                             <td className="px-3.5 py-2.5"><Quien nombre={p.registro} /></td>
+                            <td className="px-3.5 py-2.5 text-right">{p.pedido_id ? <IrAlPedido onClick={() => abrirPedido(p)} /> : null}</td>
                           </tr>
                         )),
                       ])}
@@ -391,7 +393,7 @@ export default function Pagos() {
                   </table>
                   <div className="flex justify-between gap-3 border-t border-border bg-[#fbf7f0] px-3.5 py-2.5 text-xs text-muted-foreground">
                     <span>Mostrando {visibles.length} de {lista.length} pagos</span>
-                    <span>Toca un pago para abrir su pedido</span>
+                    <span>Puedes seleccionar y copiar el texto; "Ir al pedido" abre el pedido</span>
                   </div>
                 </Card>
 
@@ -404,7 +406,7 @@ export default function Pagos() {
                         <p className="text-right text-xs text-muted-foreground">{g.total.join(' · ')}</p>
                       </div>
                       {g.pagos.map((p) => (
-                        <button key={p.id} type="button" onClick={() => abrirPedido(p)} className="mb-2 flex w-full gap-2.5 rounded-2xl border border-border bg-card p-3 text-left">
+                        <div key={p.id} className="mb-2 flex w-full gap-2.5 rounded-2xl border border-border bg-card p-3 text-left">
                           <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] text-[11px] font-bold text-white" style={{ background: colorDe(p.banco_id) }}>
                             {p.banco.slice(0, 2).toUpperCase()}
                           </span>
@@ -423,8 +425,9 @@ export default function Pagos() {
                                 {p.registro && <Quien nombre={p.registro} chico />}
                               </span>
                             )}
+                            {p.pedido_id ? <span className="mt-1.5 flex justify-end"><IrAlPedido onClick={() => abrirPedido(p)} /></span> : null}
                           </span>
-                        </button>
+                        </div>
                       ))}
                     </div>
                   ))}
