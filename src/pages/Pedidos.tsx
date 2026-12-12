@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
+import { CasheaDelPedido } from '@/components/CasheaCobro';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
 import EditarEntregaDialog from '@/components/EditarEntregaDialog';
@@ -2468,6 +2469,11 @@ export default function Pedidos() {
                     {selectedPedido.estado}
                   </span>
                 )}
+                {selectedPedido && [...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#ddd2f3] bg-[#f1ecfb] px-2 py-[3px] font-sans text-[11.5px] font-bold text-[#5b3fa0] pointer-events-none">
+                    <span className="inline-block h-[6px] w-[6px] rounded-full bg-[#7b5cd6]" />Cashea
+                  </span>
+                )}
               </DialogTitle>
               <DialogDescription className="text-sm text-gray-500 mt-1">
                 {selectedPedido ? (
@@ -2479,6 +2485,7 @@ export default function Pedidos() {
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><FileText className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.cedula || selectedPedido.cliente_cedula || '-'}</span>
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><Phone className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.telefono || selectedPedido.cliente_telefono || '-'}</span>
                     <span className="rounded-full border border-border bg-card px-2.5 py-1">Tasa: {(fmtTasa(selectedPedido) || 0).toFixed(4)}</span>
+                    {[...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && <CasheaDelPedido pedidoId={Number(selectedPedido.id)} />}
                   </div>
                 ) : (
                   <span>Cargando...</span>
@@ -3338,6 +3345,12 @@ export default function Pedidos() {
                 <PaymentByBank
                   embedded={true}
                   pedidoId={selectedPedido?.id ?? 0}
+                  onPedidoActualizado={(fresh: any) => {
+                    const id = Number(fresh?.id);
+                    if (!id) return;
+                    setSelectedPedido((s: any) => (s && Number(s.id) === id ? { ...s, ...fresh } : s));
+                    setPedidos((list) => (Array.isArray(list) ? list.map((p: any) => (p.id === id ? { ...p, ...fresh } : p)) : list));
+                  }}
                   onSuccess={async (data: any) => {
                     const currentId = selectedPedido?.id;
                     // Asegurar que actualizamos pagosMap para que el listado muestre 'Pagado'

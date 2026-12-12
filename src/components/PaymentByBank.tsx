@@ -3,6 +3,8 @@ import { X, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { mensajeConDetalles } from '@/lib/utils';
+import CasheaPago, { DatosCashea } from './CasheaPago';
+import { registrarPagoCashea } from '../integrations/api';
 import { getBancos, getFormasPago, completarPedidoVenta, completarPedidoAtomico, createPago, getPedidoVenta, getTasaBySimbolo, getTasasCambio, apiFetch, getOrdenProduccionDetailed, completarOrdenProduccion, getAlmacenes, getPagosByPedido } from '../integrations/api';
 // helpers
 const normalizeSymbol = (s: any) => s ? String(s).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
@@ -79,6 +81,8 @@ type Props = {
   onSuccess?: (data: any) => void;
   onClose?: () => void;
   embedded?: boolean;
+  // El pedido cambió sin terminar el pago (p. ej. se quitó el descuento al mayor para pagar con Cashea)
+  onPedidoActualizado?: (pedido: any) => void;
 };
 
 type PedidoAjuste = {
@@ -90,7 +94,7 @@ type PedidoAjuste = {
   monto_aplicado?: number;
 };
 
-export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded = false }: Props) {
+export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded = false, onPedidoActualizado }: Props) {
   // Guard para evitar crear el mismo pago varias veces desde el cliente
   const inFlightCreates = React.useRef<Set<string>>(new Set());
   const makeClientUid = () => {
@@ -130,7 +134,7 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
   const [pedidoResumen, setPedidoResumen] = useState<{ base: number; descuentos: number; recargos: number; final: number } | null>(null);
   const [pedidoAjustes, setPedidoAjustes] = useState<PedidoAjuste[]>([]);
   const [pedidoData, setPedidoData] = useState<any | null>(null);
-  const [paymentMode, setPaymentMode] = useState<'single' | 'multiple'>('single');
+  const [paymentMode, setPaymentMode] = useState<'single' | 'multiple' | 'cashea'>('single');
   // Motivos por los que no se pudo producir algún perfume (los da el servidor, con nombres)
   const erroresProduccion = React.useRef<string[]>([]);
   // ---- Borrador: lo escrito se guarda en este dispositivo y se recupera al volver a este pedido ----
@@ -1712,6 +1716,37 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
   const etiqueta = 'block text-[12.5px] font-semibold text-foreground';
   const faltaRojo = remaining !== null && remaining > 0.009;
 
+  // La cuenta "Cashea" (lo que financia Cashea) no se elige a mano: solo desde la opción Cashea
+  const bancosVisibles = bancos.filter((b) => String(b.nombre || '').trim().toLowerCase() !== 'cashea');
+  const pagadoAntes = payments.filter((p) => p.existing).reduce((s, p) => s + deriveEquivalencia(p), 0);
+  const pagarConCashea = async (datos: DatosCashea) => {
+    if (loading) return;
+    setLoading(true);
+    setErrors(null);
+    let pagosGuardados = false;
+    try {
+      try { await createMissingOrdersForPedido(pedidoId); } catch (e) { console.debug(e); }
+      if (await pedidoHasPendingProduction(pedidoId)) {
+        toast.error(avisoPendientes(), { duration: 10000 }); setErrors(avisoPendientes());
+        return;
+      }
+      await registrarPagoCashea(pedidoId, datos);
+      pagosGuardados = true;
+      const data = await completarPedidoVenta(pedidoId);
+      exito(data);
+      toast.success('Pago con Cashea registrado y pedido completado');
+      if (onClose) onClose();
+    } catch (e: any) {
+      console.error('Error registrando pago con Cashea', e);
+      const msj = textoError(e);
+      const texto = pagosGuardados ? `Los dos pagos quedaron registrados, pero no se pudo completar el pedido: ${msj}` : msj;
+      setErrors(texto);
+      try { toast.error(texto, { duration: 12000 }); } catch { /* noop */ }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const botones = (
     <>
       {/* Varios pagos: "Añadir" sigue visible mientras haya un monto escrito (aunque complete el total);
@@ -1745,9 +1780,9 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         </button>
         <h3 className="order-3 w-full font-bell-mt text-[21px] font-normal sm:order-none sm:w-auto">Registrar pago</h3>
         <div className="ml-auto inline-flex rounded-full border border-border bg-muted p-[3px]" role="tablist" aria-label="Modo de pago">
-          {([['single', 'Pago único'], ['multiple', 'Varios pagos']] as const).map(([m, t]) => (
-            <button key={m} type="button" role="tab" aria-selected={paymentMode === m} onClick={() => setPaymentMode(m)}
-              className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${paymentMode === m ? 'bg-foreground text-white' : 'text-muted-foreground hover:text-foreground'}`}>
+          {([['single', 'Pago único'], ['multiple', 'Varios pagos'], ['cashea', 'Cashea']] as const).map(([m, t]) => (
+            <button key={m} type="button" role="tab" aria-selected={paymentMode === m} onClick={() => { setPaymentMode(m); setErrors(null); }}
+              className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition sm:px-3.5 ${paymentMode === m ? (m === 'cashea' ? 'bg-[#5b3fa0] text-white' : 'bg-foreground text-white') : 'text-muted-foreground hover:text-foreground'}`}>
               {t}
             </button>
           ))}
@@ -1755,6 +1790,16 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
       </div>
 
       <div className={`${embedded ? 'p-4 sm:p-5' : 'p-4 sm:p-6'} overflow-y-auto flex-1 min-h-0`}>
+        {paymentMode === 'cashea' ? (
+          <CasheaPago pedidoId={pedidoId} pedido={pedidoData} bancos={bancosVisibles as any} formasGlobales={globalFormas}
+            pagadoAntes={pagadoAntes} loading={loading} error={errors} onGuardar={pagarConCashea}
+            onPedidoActualizado={(p) => {
+              setPedidoData(p);
+              const t = Number(p?.total_final ?? p?.total ?? 0);
+              if (Number.isFinite(t)) setPedidoTotal(roundMoney(t));
+              if (onPedidoActualizado) onPedidoActualizado(p);
+            }} />
+        ) : (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5">
           {/* Izquierda: formulario */}
           <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
@@ -1771,7 +1816,7 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
                 <label className={etiqueta}>Banco</label>
                 <select className={campo} value={selectedBancoId ?? ''} onChange={(e) => setSelectedBancoId(e.target.value ? Number(e.target.value) : null)} disabled={loading}>
                   <option value="">-- Selecciona banco --</option>
-                  {bancos.map((b) => (<option key={b.id} value={b.id}>{b.nombre}</option>))}
+                  {bancosVisibles.map((b) => (<option key={b.id} value={b.id}>{b.nombre}</option>))}
                 </select>
                 {selectedBanco && selectedBanco.formas_pago && selectedBanco.formas_pago.length > 0 && (
                   <div className="mt-1 text-xs text-muted-foreground">Formas de este banco: {selectedBanco.formas_pago.map(f => f.nombre).join(', ')}</div>
@@ -1880,6 +1925,7 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
             </aside>
           )}
         </div>
+        )}
 
         {showSuccess && (
           <div className="pointer-events-none fixed inset-0 flex items-center justify-center z-50">
@@ -1906,8 +1952,8 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         )}
       </div>
 
-      {/* Teléfono y tablet: lo que falta pagar y el botón, fijos abajo */}
-      <div className="sticky bottom-0 z-20 border-t border-border bg-card px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2.5 lg:hidden">
+      {/* Teléfono y tablet: lo que falta pagar y el botón, fijos abajo (Cashea tiene el suyo) */}
+      <div className={`sticky bottom-0 z-20 border-t border-border bg-card px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2.5 lg:hidden ${paymentMode === 'cashea' ? 'hidden' : ''}`}>
         <div className="mb-2 flex justify-between text-[13px]">
           <span>Falta pagar</span>
           <b className={faltaRojo ? 'text-red-700' : 'text-green-700'}>${remaining !== null ? remaining.toFixed(2) : '—'}{remaining !== null && enBs(remaining) ? ` · ${enBs(remaining)}` : ''}</b>

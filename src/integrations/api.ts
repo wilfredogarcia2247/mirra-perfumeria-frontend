@@ -375,12 +375,12 @@ export async function setActivoPorTamano(ml: number, activo: boolean) {
 }
 
 /** Crear tamaño en masa: sin ml → tamaños de Costo por frasco y cuántos perfumes no los tienen; con ml → resumen sin crear. */
-export async function getCrearTamano(ml?: number) {
-  return apiFetch(`/formulas/por-tamano/crear${ml != null ? `?ml=${encodeURIComponent(String(ml))}` : ''}`);
+export async function getCrearTamano(ml?: number, incluirOcultos = false) {
+  return apiFetch(`/formulas/por-tamano/crear${ml != null ? `?ml=${encodeURIComponent(String(ml))}${incluirOcultos ? '&ocultos=1' : ''}` : ''}`);
 }
 /** Crea (inactivas) las fórmulas de ese tamaño en los perfumes que no lo tienen. */
-export async function crearTamanoMasivo(ml: number, precio_venta: number) {
-  return apiFetch(`/formulas/por-tamano/crear`, { method: 'POST', body: JSON.stringify({ ml, precio_venta }) });
+export async function crearTamanoMasivo(ml: number, precio_venta: number, incluir_ocultos = false) {
+  return apiFetch(`/formulas/por-tamano/crear`, { method: 'POST', body: JSON.stringify({ ml, precio_venta, incluir_ocultos }) });
 }
 
 // Activar o inactivar fórmulas en masa por coincidencia parcial de nombre (PATCH /api/formulas/by-like/set-active)
@@ -702,6 +702,23 @@ export async function getPagos() {
 }
 
 // Finanzas → Pagos: pagos de un período (días AAAA-MM-DD en hora de Venezuela), opcionalmente de un banco
+// Cashea (2026-12-12): pago con Cashea en un pedido y "Por cobrar a Cashea" en Finanzas → Pagos
+export async function registrarPagoCashea(pedidoId: number, datos: any) {
+  return apiFetch(`/pedidos-venta/${pedidoId}/pago-cashea`, { method: 'POST', body: JSON.stringify(datos) });
+}
+export async function getCasheaPorCobrar() {
+  return apiFetch('/pagos/cashea');
+}
+export async function registrarDepositoCashea(datos: any) {
+  return apiFetch('/pagos/cashea/depositos', { method: 'POST', body: JSON.stringify(datos) });
+}
+export async function deshacerDepositoCashea(id: number) {
+  return apiFetch(`/pagos/cashea/depositos/${id}`, { method: 'DELETE' });
+}
+export async function getCasheaDePedido(pedidoId: number) {
+  return apiFetch(`/pagos/cashea/pedido/${pedidoId}`);
+}
+
 export async function getPagosLista(desde: string, hasta: string, bancoId?: number | null) {
   const ps = new URLSearchParams({ desde, hasta });
   if (bancoId) ps.set('banco_id', String(bancoId));
