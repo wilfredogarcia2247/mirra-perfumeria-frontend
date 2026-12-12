@@ -35,6 +35,7 @@ import { createProducto, updateProducto } from "@/integrations/api";
 import ImageUpload from "@/components/ImageUpload";
 // Category and brand selects (no CRUD) - cargamos listas desde API
 import { getCategorias, getMarcas, getFormulas } from '@/integrations/api';
+import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -127,6 +128,8 @@ function EncabezadoOrden({ campo, titulo, orden, onOrden }: { campo: CampoOrden;
 }
 
 export default function Productos() {
+  // El costo solo lo ve quien tiene Contabilidad (Admin)
+  const verCostos = usePuedeVerCostos();
   const [searchTerm, setSearchTerm] = useState("");
   const [productos, setProductos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -683,6 +686,7 @@ export default function Productos() {
                             </FormItem>
                           </div>
 
+                          {verCostos && (
                           <FormItem>
                             <FormLabel>Costo</FormLabel>
                             <FormControl>
@@ -695,6 +699,7 @@ export default function Productos() {
                               />
                             </FormControl>
                           </FormItem>
+                          )}
 
                           <FormItem>
                             <FormLabel>Precio Venta</FormLabel>
@@ -973,8 +978,8 @@ export default function Productos() {
             <option value="stock:desc">Stock: mayor a menor ↓</option>
             <option value="precio:asc">Precio: menor a mayor ↑</option>
             <option value="precio:desc">Precio: mayor a menor ↓</option>
-            <option value="costo:asc">Costo: menor a mayor ↑</option>
-            <option value="costo:desc">Costo: mayor a menor ↓</option>
+            {verCostos && <option value="costo:asc">Costo: menor a mayor ↑</option>}
+            {verCostos && <option value="costo:desc">Costo: mayor a menor ↓</option>}
             <option value="categoria:asc">Categoría: A → Z</option>
             <option value="marca:asc">Marca: A → Z</option>
             <option value="id:desc">Más nuevos primero</option>
@@ -1094,7 +1099,7 @@ export default function Productos() {
                       <EncabezadoOrden campo="categoria" titulo="Categoría" orden={orden} onOrden={alternarOrden} />
                       <EncabezadoOrden campo="marca" titulo="Marca" orden={orden} onOrden={alternarOrden} />
                       <EncabezadoOrden campo="stock" titulo="Stock" orden={orden} onOrden={alternarOrden} />
-                      <EncabezadoOrden campo="costo" titulo="Costo" orden={orden} onOrden={alternarOrden} />
+                      {verCostos && <EncabezadoOrden campo="costo" titulo="Costo" orden={orden} onOrden={alternarOrden} />}
                       <EncabezadoOrden campo="precio" titulo="Precio" orden={orden} onOrden={alternarOrden} />
                       <TableHead className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground py-3 text-right">Acciones</TableHead>
                     </TableRow>
@@ -1147,7 +1152,7 @@ export default function Productos() {
                             return <span className={warn ? 'text-destructive font-semibold' : ''}>{Number(totalDisponible).toLocaleString('es-AR')}</span>;
                           })()}
                         </TableCell>
-                        <TableCell>{product.costo ?? '-'}</TableCell>
+                        {verCostos && <TableCell>{product.costo ?? '-'}</TableCell>}
                         <TableCell>{product.precio_venta ?? '-'}</TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-0.5">

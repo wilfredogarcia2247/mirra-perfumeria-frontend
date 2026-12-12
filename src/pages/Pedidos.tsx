@@ -10,7 +10,7 @@ import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
 import EditarEntregaDialog from '@/components/EditarEntregaDialog';
 import { TableSkeleton } from '@/components/admin-skeletons';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Dialog,
   DialogContent,
@@ -1742,6 +1742,19 @@ export default function Pedidos() {
     setAjustesError(null);
     setCodigoCuponAdmin('');
   };
+
+  // Abrir un pedido directo por su número (/pedidos?pedido=1426), p. ej. al tocar un pago en Finanzas → Pagos.
+  // Después se quita de la dirección para que al cerrar no se vuelva a abrir.
+  const [paramsUrl, setParamsUrl] = useSearchParams();
+  useEffect(() => {
+    const n = Number(paramsUrl.get('pedido'));
+    if (!Number.isInteger(n) || n <= 0) return;
+    openDetalle(n);
+    const siguiente = new URLSearchParams(paramsUrl);
+    siguiente.delete('pedido');
+    setParamsUrl(siguiente, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paramsUrl]);
 
   const handleAplicarCuponAdmin = async () => {
     if (!selectedPedido?.id || aplicandoCuponAdmin) return;

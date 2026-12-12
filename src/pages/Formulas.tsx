@@ -9,9 +9,13 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { parseApiError } from '@/lib/utils';
 import { Combobox } from "@/components/ui/combobox";
-import { Search, Plus, Trash2, Loader2, DollarSign, ChevronRight, PowerOff } from 'lucide-react';
+import { Search, Plus, Trash2, Loader2, DollarSign, ChevronRight, PowerOff, Layers } from 'lucide-react';
+import { CrearTamanoMasivo } from '@/components/CrearTamanoMasivo';
+import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 
 export default function Formulas() {
+  // Costos y margen solo para quien tiene Contabilidad (Admin)
+  const verCostos = usePuedeVerCostos();
   const [formulas, setFormulas] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -37,6 +41,7 @@ export default function Formulas() {
 
   // Bulk activate/deactivate modal state
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false);
+  const [crearTamanoOpen, setCrearTamanoOpen] = useState(false);
   const [bulkDeactivateQuery, setBulkDeactivateQuery] = useState('');
   const [bulkDeactivateResults, setBulkDeactivateResults] = useState<any[]>([]);
   const [bulkDeactivateSearched, setBulkDeactivateSearched] = useState(false);
@@ -271,7 +276,7 @@ export default function Formulas() {
         componentes: componentes.map((c) => ({ materia_prima_id: Number(c.materia_prima_id), cantidad: Number(c.cantidad), unidad: c.unidad })),
       };
       // incluir costo y precio_venta si están calculados o el usuario los editó
-      if (costo !== null && costo !== undefined) payload.costo = Number(costo);
+      if (verCostos && costo !== null && costo !== undefined) payload.costo = Number(costo);
       if (precioVenta !== null && precioVenta !== undefined) payload.precio_venta = Number(precioVenta);
       if (editingId) payload.activo = formulaActivo;
       if (editingId) {
@@ -567,7 +572,15 @@ export default function Formulas() {
             <h2 className="text-2xl font-semibold tracking-tight">Fórmulas</h2>
             <p className="text-sm text-muted-foreground">Gestión de fórmulas y producción</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setCrearTamanoOpen(true)}
+              className="h-11 px-4 gap-2"
+            >
+              <Layers className="h-4 w-4" />
+              Crear tamaño en masa
+            </Button>
             <Button
               variant="outline"
               onClick={() => { resetBulkDeactivateModal(); setBulkDeactivateOpen(true); }}
@@ -649,7 +662,8 @@ export default function Formulas() {
                           <span className="truncate">{f.producto_terminado_nombre ?? f.producto_terminado_id}</span>
                         </div>
                       </div>
-                      <div className="grid grid-cols-2 gap-1 mb-2 text-xs bg-muted/50 p-1.5 rounded">
+                      <div className={`grid ${verCostos ? 'grid-cols-2' : 'grid-cols-1'} gap-1 mb-2 text-xs bg-muted/50 p-1.5 rounded`}>
+                        {verCostos && (
                         <div className="text-center">
                           <div className="font-medium text-muted-foreground">Costo</div>
                           <div className="font-semibold text-foreground">
@@ -657,6 +671,7 @@ export default function Formulas() {
                               `$${Number(f.costo).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'}
                           </div>
                         </div>
+                        )}
                         <div className="text-center">
                           <div className="font-medium text-muted-foreground">Precio</div>
                           <div className="font-semibold text-foreground">
@@ -819,12 +834,14 @@ export default function Formulas() {
                           </div>
                         </div>
 
+                        {verCostos && (
                         <div className="col-span-4 sm:col-span-2">
                           <label className="text-xs font-medium text-muted-foreground block mb-1">Costo/u</label>
                           <div className="text-sm p-2 bg-background rounded border border-border">
                             ${getUnitCost(comp.materia_prima_id ?? null).toFixed(2)}
                           </div>
                         </div>
+                        )}
 
                         <div className="col-span-6 sm:col-span-1 flex items-end justify-end">
                           <Button
@@ -844,7 +861,8 @@ export default function Formulas() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+              <div className={`grid grid-cols-1 ${verCostos ? 'md:grid-cols-2' : ''} gap-6 pt-2`}>
+                {verCostos && (
                 <div className="space-y-2">
                   <label className="text-sm font-medium">Costo estimado</label>
                   <div className="relative">
@@ -870,6 +888,7 @@ export default function Formulas() {
                     Si el tamaño está en Contabilidad → Costo por frasco, al guardar se usa ese costo.
                   </p>
                 </div>
+                )}
 
                 <div className="space-y-2">
                   <label className="text-sm font-medium">Precio de venta</label>
@@ -888,11 +907,13 @@ export default function Formulas() {
                     />
                     <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
                   </div>
+                  {verCostos && (
                   <p className="text-xs text-muted-foreground">
                     Margen: <span className="font-medium">
                       {costo > 0 ? `${((precioVenta / costo - 1) * 100).toFixed(1)}%` : '0%'}
                     </span>
                   </p>
+                  )}
                 </div>
               </div>
             </div>
@@ -943,6 +964,8 @@ export default function Formulas() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+        <CrearTamanoMasivo open={crearTamanoOpen} onOpenChange={setCrearTamanoOpen} onCreado={recargarLista} />
 
         {/* Bulk deactivate dialog */}
         <Dialog open={bulkDeactivateOpen} onOpenChange={(open) => { setBulkDeactivateOpen(open); if (!open) resetBulkDeactivateModal(); }}>

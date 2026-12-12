@@ -781,7 +781,6 @@ export default function CheckoutModal({
         producto_nombre: p.name || p.nombre,
         // El mismo precio que el cliente ve en el carrito (el del tamaño elegido)
         precio_venta: getItemPrice(it),
-        costo: p.costo ?? undefined,
         image_url: p.image_url ?? p.image ?? undefined,
         subtotal: getItemPrice(it) * Number(it.qty || 0),
         ...(formulaId != null ? { formula_id: Number(formulaId), tamano_id: Number(formulaId) } : {}),

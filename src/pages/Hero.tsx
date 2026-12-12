@@ -1217,7 +1217,6 @@ export default function Hero() {
                           if (tname !== undefined && tname !== null) { base.tamano_nombre = String(tname); base.formula_nombre = String(tname); }
                           base.precio_venta = Number(precioSnapshot);
                           base.subtotal = Number(precioSnapshot) * cantidad;
-                          base.costo = (p?.tamano && (p.tamano.costo_pedido ?? p.tamano.costo)) ?? (p?.formula && (p.formula.costo_pedido ?? p.formula.costo)) ?? p.costo ?? undefined;
                           return base;
                         });
 
@@ -1227,14 +1226,12 @@ export default function Hero() {
                           const precioSnapshot = precioSnapshotRaw !== undefined && precioSnapshotRaw !== null ? Number(precioSnapshotRaw) : undefined;
                           const tid = p?.tamano?.id ?? p?.tamano_id ?? p?.formula?.id ?? p?.formula_id ?? undefined;
                           const tname = p?.tamano?.nombre ?? p?.tamano_nombre ?? p?.formula?.nombre ?? p?.formula_nombre ?? undefined;
-                          const costoVal = (p?.tamano && (p.tamano.costo_pedido ?? p.tamano.costo)) ?? (p?.formula && (p.formula.costo_pedido ?? p.formula.costo)) ?? p.costo ?? undefined;
                           return {
                             id: undefined,
                             producto_id: it.product.id,
                             cantidad: Number(it.qty || 0),
                             producto_nombre: it.product.name,
                             ...(precioSnapshot !== undefined ? { precio_venta: precioSnapshot } : {}),
-                            ...(costoVal !== undefined ? { costo: Number(costoVal) } : {}),
                             image_url: p.image_url ?? p.image ?? undefined,
                             ...(precioSnapshot !== undefined ? { subtotal: Number(precioSnapshot) * Number(it.qty || 0) } : {}),
                             formula_id: tid !== undefined ? Number(tid) : undefined,
