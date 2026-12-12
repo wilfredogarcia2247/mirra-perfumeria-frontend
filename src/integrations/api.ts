@@ -375,12 +375,12 @@ export async function setActivoPorTamano(ml: number, activo: boolean) {
 }
 
 /** Crear tamaño en masa: sin ml → tamaños de Costo por frasco y cuántos perfumes no los tienen; con ml → resumen sin crear. */
-export async function getCrearTamano(ml?: number) {
-  return apiFetch(`/formulas/por-tamano/crear${ml != null ? `?ml=${encodeURIComponent(String(ml))}` : ''}`);
+export async function getCrearTamano(ml?: number, incluirOcultos = false) {
+  return apiFetch(`/formulas/por-tamano/crear${ml != null ? `?ml=${encodeURIComponent(String(ml))}${incluirOcultos ? '&ocultos=1' : ''}` : ''}`);
 }
 /** Crea (inactivas) las fórmulas de ese tamaño en los perfumes que no lo tienen. */
-export async function crearTamanoMasivo(ml: number, precio_venta: number) {
-  return apiFetch(`/formulas/por-tamano/crear`, { method: 'POST', body: JSON.stringify({ ml, precio_venta }) });
+export async function crearTamanoMasivo(ml: number, precio_venta: number, incluir_ocultos = false) {
+  return apiFetch(`/formulas/por-tamano/crear`, { method: 'POST', body: JSON.stringify({ ml, precio_venta, incluir_ocultos }) });
 }
 
 // Activar o inactivar fórmulas en masa por coincidencia parcial de nombre (PATCH /api/formulas/by-like/set-active)

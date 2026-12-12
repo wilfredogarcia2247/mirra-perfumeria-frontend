@@ -11,7 +11,8 @@ import { getCrearTamano, crearTamanoMasivo } from '@/integrations/api';
 import { parseApiError } from '@/lib/utils';
 import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 
-type Tamano = { ml: number; faltan: number };
+type Tamano = { ml: number; faltan: number; faltan_ocultos?: number };
+type Info = { perfumes_ocultos: number; sin_receta: Array<{ ml: number; perfumes: number }> };
 type Vista = {
   ml: number;
   receta: { esencia_g: number; alcohol_ml: number; fijador_g: number; costo: number | null };
@@ -20,10 +21,12 @@ type Vista = {
   a_crear: number;
   ya_tienen: number;
   ejemplos: string[];
-  saltados: Array<{ producto_id: number; perfume: string; motivo: string }>;
+  lista?: Array<{ perfume: string; nombre: string; oculto: boolean }>;
+  saltados: Array<{ producto_id: number; perfume: string; motivo: string; oculto?: boolean }>;
 };
 
 const num = (n: number) => Number(n).toLocaleString('es-VE', { maximumFractionDigits: 2 });
+const Oculto = () => <span className="ml-1.5 whitespace-nowrap rounded-full bg-muted px-2 py-px text-[11px] font-medium text-muted-foreground">Oculto en la tienda</span>;
 const leerPrecio = (t: string) => Number(String(t).trim().replace(',', '.'));
 
 export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
@@ -39,19 +42,25 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
   const [cargando, setCargando] = useState(false);
   const [precio, setPrecio] = useState('');
   const [creando, setCreando] = useState(false);
+  const [info, setInfo] = useState<Info>({ perfumes_ocultos: 0, sin_receta: [] });
+  // Por defecto solo perfumes visibles en la tienda; los ocultos suelen ser viejos o repetidos
+  const [conOcultos, setConOcultos] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setTamanos(null); setMl(null); setVista(null); setPrecio('');
+    setTamanos(null); setMl(null); setVista(null); setPrecio(''); setConOcultos(false);
     getCrearTamano()
-      .then((r: any) => setTamanos(Array.isArray(r?.tamanos) ? r.tamanos : []))
+      .then((r: any) => {
+        setTamanos(Array.isArray(r?.tamanos) ? r.tamanos : []);
+        setInfo({ perfumes_ocultos: Number(r?.perfumes_ocultos) || 0, sin_receta: Array.isArray(r?.sin_receta) ? r.sin_receta : [] });
+      })
       .catch((e: any) => { toast.error(parseApiError(e) || 'No se pudieron cargar los tamaños'); setTamanos([]); });
   }, [open]);
 
-  async function elegir(t: number) {
+  async function elegir(t: number, ocultos = conOcultos) {
     setMl(t); setVista(null); setCargando(true);
     try {
-      setVista(await getCrearTamano(t) as Vista);
+      setVista(await getCrearTamano(t, ocultos) as Vista);
     } catch (e: any) {
       toast.error(parseApiError(e) || 'No se pudo revisar ese tamaño');
     } finally {
@@ -66,7 +75,7 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
     if (!vista || !precioOk) return;
     setCreando(true);
     try {
-      const r: any = await crearTamanoMasivo(vista.ml, precioNum);
+      const r: any = await crearTamanoMasivo(vista.ml, precioNum, conOcultos);
       toast.success(`Se crearon ${r?.creadas ?? 0} fórmulas de ${num(vista.ml)} ml (inactivas). Para venderlas usa Activar / Inactivar → ${num(vista.ml)} ml.`);
       await onCreado();
       onOpenChange(false);
@@ -87,7 +96,7 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
             Crear tamaño en masa
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            Crea un tamaño en todos los perfumes que todavía no lo tienen, con la receta de Contabilidad → Costo por frasco.
+            Crea un tamaño en los perfumes de la tienda que todavía no lo tienen, con la receta de Contabilidad → Costo por frasco.
             Se crean <strong>inactivas</strong>: no salen en la tienda hasta que las actives.
           </DialogDescription>
         </DialogHeader>
@@ -108,7 +117,7 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
                       className={`rounded-full border px-4 py-2 text-sm font-medium transition-colors ${elegido ? 'bg-foreground text-white border-foreground' : 'bg-white hover:bg-muted'}`}>
                       {num(t.ml)} ml{' '}
                       <span className={elegido ? 'text-white/70' : 'text-muted-foreground'}>
-                        ({t.faltan ? `faltan ${t.faltan}` : 'todos lo tienen'})
+                        ({(() => { const n = t.faltan + (conOcultos ? t.faltan_ocultos || 0 : 0); return n ? `faltan ${n}` : 'todos lo tienen'; })()})
                       </span>
                     </button>
                   );
@@ -116,6 +125,23 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
               </div>
             )}
             <p className="text-xs text-muted-foreground">¿No está el tamaño? Agrégalo primero en Contabilidad → Costo por frasco, con su receta y su frasco.</p>
+            {info.sin_receta.length > 0 && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {info.sin_receta.map((x) => (
+                  <p key={x.ml}><b>{num(x.ml)} ml:</b> {x.perfumes} perfume{x.perfumes === 1 ? ' tiene' : 's tienen'} este tamaño, pero no está en Costo por frasco. Agrégalo ahí (receta y frasco) para usarlo aquí.</p>
+                ))}
+              </div>
+            )}
+            {info.perfumes_ocultos > 0 && (
+              <label className="flex cursor-pointer items-start gap-2 pt-1 text-sm">
+                <input type="checkbox" className="mt-0.5 h-4 w-4" checked={conOcultos} disabled={cargando || creando}
+                  onChange={(e) => { setConOcultos(e.target.checked); if (ml != null) elegir(ml, e.target.checked); }} />
+                <span>
+                  Incluir los perfumes ocultos en la tienda ({info.perfumes_ocultos})
+                  <span className="block text-xs text-muted-foreground">Por defecto solo los que se ven en la tienda. Los ocultos suelen ser viejos o repetidos.</span>
+                </span>
+              </label>
+            )}
           </div>
 
           {cargando && <p className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Revisando perfumes…</p>}
@@ -147,9 +173,20 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
                 </div>
               </div>
 
-              {vista.ejemplos.length > 0 && (
+              {(vista.lista?.length || 0) > 0 ? (
+                <details className="border rounded-lg">
+                  <summary className="px-4 py-2.5 cursor-pointer text-sm font-medium">Ver cuáles se crearán ({vista.lista!.length})</summary>
+                  <ul className="max-h-[240px] overflow-y-auto border-t divide-y text-sm">
+                    {vista.lista!.map((x) => (
+                      <li key={x.nombre} className="px-4 py-1.5">
+                        <span className="font-medium">{x.perfume}</span>{x.oculto && <Oculto />}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : vista.ejemplos.length > 0 ? (
                 <p className="text-xs text-muted-foreground break-words">Ejemplo: {vista.ejemplos.join(' · ')}</p>
-              )}
+              ) : null}
 
               {vista.saltados.length > 0 && (
                 <details className="border rounded-lg border-amber-300">
@@ -159,7 +196,7 @@ export function CrearTamanoMasivo({ open, onOpenChange, onCreado }: {
                   <ul className="max-h-[200px] overflow-y-auto border-t divide-y text-sm">
                     {vista.saltados.map((s) => (
                       <li key={s.producto_id} className="px-4 py-1.5">
-                        <span className="font-medium">{s.perfume}</span>
+                        <span className="font-medium">{s.perfume}</span>{s.oculto && <Oculto />}
                         <span className="text-muted-foreground"> · {s.motivo}</span>
                       </li>
                     ))}
