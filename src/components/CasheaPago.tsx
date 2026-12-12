@@ -1,0 +1,254 @@
+// Registrar pago → "Cashea" (maqueta aprobada maquetas/estilo-nuevo/panel-cashea-pago.html, 2026-12-12).
+// 1) La inicial que pagó el cliente (banco, forma, monto, referencia, fecha).
+// 2) Lo que paga Cashea: se calcula solo (total − lo ya pagado − inicial); cuotas (3 o 6) y N.º de orden.
+// El servidor vuelve a calcular la parte de Cashea al guardar; aquí solo se muestra.
+import React, { useEffect, useMemo, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { getPedidoVenta, setDescuentoMayorPedido } from '@/integrations/api';
+import { toast } from 'sonner';
+
+type Forma = { id: number; nombre: string };
+type Banco = { id: number; nombre: string; moneda?: string | null; formas_pago?: Forma[] };
+
+export type DatosCashea = {
+  inicial: { banco_id: number; forma_pago_id: number; monto: number; referencia: string; fecha_transaccion: string };
+  cuotas: 3 | 6;
+  orden: string;
+};
+
+type Props = {
+  pedidoId: number;
+  pedido: any;
+  bancos: Banco[];
+  formasGlobales: Forma[];
+  pagadoAntes: number; // pagos ya registrados en el pedido, en $
+  loading: boolean;
+  error: string | null;
+  onGuardar: (datos: DatosCashea) => void;
+  onPedidoActualizado?: (pedido: any) => void;
+};
+
+const MORADO = '#5b3fa0';
+const esBs = (m?: string | null) => /^(BS|VES|VEF)/i.test(String(m || '').trim());
+const leerNumero = (t: string) => {
+  const s = String(t || '').trim();
+  if (!s) return 0;
+  // "22.472,40", "22472.40", "22472,4" o "22.472" (miles con punto)
+  const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.'))
+    : /^\d{1,3}(\.\d{3})+$/.test(s) ? Number(s.replace(/\./g, '')) : Number(s);
+  return Number.isFinite(n) ? n : 0;
+};
+const usd = (n: number) => `$${n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const bs = (n: number) => `Bs ${n.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const hoy = () => new Date().toLocaleDateString('en-CA');
+
+export function totalDePedido(p: any): number {
+  const t = Number(p?.total_final ?? p?.total ?? p?.monto_total ?? p?.total_pedido ?? 0);
+  return Number.isFinite(t) ? r2(t) : 0;
+}
+
+export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, pagadoAntes, loading, error, onGuardar, onPedidoActualizado }: Props) {
+  const [ped, setPed] = useState<any>(pedido);
+  useEffect(() => { setPed(pedido); }, [pedido]);
+
+  // La inicial va al banco donde pagó el cliente: Bancamiga de primero si existe
+  const bancoInicial = useMemo(() => bancos.find((b) => /bancamiga/i.test(b.nombre)) || bancos[0] || null, [bancos]);
+  const [bancoId, setBancoId] = useState<number | null>(bancoInicial?.id ?? null);
+  useEffect(() => { if (bancoId == null && bancoInicial) setBancoId(bancoInicial.id); }, [bancoInicial, bancoId]);
+  const banco = bancos.find((b) => b.id === bancoId) || null;
+  const formas = (banco?.formas_pago && banco.formas_pago.length > 0) ? banco.formas_pago : formasGlobales;
+  const [formaId, setFormaId] = useState<number | null>(null);
+  useEffect(() => {
+    if (!formas.length) { setFormaId(null); return; }
+    if (formaId && formas.some((f) => f.id === formaId)) return;
+    setFormaId((formas.find((f) => /m[oó]vil/i.test(f.nombre)) || formas[0]).id);
+  }, [bancoId, formas, formaId]);
+
+  const [monto, setMonto] = useState('');
+  const [referencia, setReferencia] = useState('');
+  const [fecha, setFecha] = useState(hoy());
+  const [cuotas, setCuotas] = useState<3 | 6 | null>(null);
+  const [orden, setOrden] = useState('');
+  const [quitandoMayor, setQuitandoMayor] = useState(false);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  const tasa = Number(ped?.tasa_cambio_monto) > 1 ? Number(ped.tasa_cambio_monto) : 0;
+  const enBs = esBs(banco?.moneda);
+  const total = totalDePedido(ped);
+  const montoN = leerNumero(monto);
+  const inicialUsd = r2(enBs ? (tasa > 0 ? montoN / tasa : 0) : montoN);
+  const financiado = r2(Math.max(0, total - pagadoAntes - inicialUsd));
+  const descuentoMayor = r2(Number(ped?.descuento_mayor ?? 0));
+
+  const quitarMayor = async () => {
+    if (quitandoMayor) return;
+    setQuitandoMayor(true);
+    try {
+      await setDescuentoMayorPedido(pedidoId, false);
+      const fresh = await getPedidoVenta(pedidoId);
+      setPed(fresh);
+      if (onPedidoActualizado) onPedidoActualizado(fresh);
+      toast.success('Descuento al mayor quitado');
+    } catch (e: any) {
+      toast.error(e?.message || 'No se pudo quitar el descuento al mayor');
+    } finally {
+      setQuitandoMayor(false);
+    }
+  };
+
+  const guardar = () => {
+    setAviso(null);
+    if (descuentoMayor > 0) return setAviso('Quita primero el descuento al mayor: con Cashea no aplica.');
+    if (!bancoId) return setAviso('Elige el banco de la inicial.');
+    if (!formaId) return setAviso('Elige la forma de pago de la inicial.');
+    if (!(montoN > 0)) return setAviso('Escribe el monto de la inicial.');
+    if (!referencia.trim()) return setAviso('Escribe la referencia de la inicial.');
+    if (!cuotas) return setAviso('Elige en cuántas cuotas paga el cliente (3 o 6).');
+    if (!(financiado > 0)) return setAviso('La inicial ya cubre el total: regístralo como Pago único.');
+    let fechaTx = new Date().toISOString();
+    try {
+      const ahora = new Date();
+      const hh = String(ahora.getHours()).padStart(2, '0');
+      const mm = String(ahora.getMinutes()).padStart(2, '0');
+      fechaTx = new Date(`${fecha}T${hh}:${mm}:00`).toISOString();
+    } catch { /* fecha de hoy */ }
+    onGuardar({
+      inicial: { banco_id: bancoId, forma_pago_id: formaId, monto: r2(montoN), referencia: referencia.trim(), fecha_transaccion: fechaTx },
+      cuotas,
+      orden: orden.trim(),
+    });
+  };
+
+  const campo = 'mt-1 h-11 w-full rounded-[11px] border border-input bg-background px-3 text-sm outline-none focus:border-foreground disabled:opacity-60';
+  const etiqueta = 'block text-[12.5px] font-semibold text-foreground';
+  const paso = (n: number, titulo: string, sub: string, morado = false) => (
+    <div className="mb-3 flex items-center gap-2.5">
+      <b className="grid h-6 w-6 flex-none place-items-center rounded-full text-xs text-white" style={{ background: morado ? MORADO : '#2b2622' }}>{n}</b>
+      <div><h4 className="text-[14.5px] font-semibold leading-tight">{titulo}</h4><small className="block text-xs text-muted-foreground">{sub}</small></div>
+    </div>
+  );
+
+  const boton = (
+    <Button onClick={guardar} disabled={loading || quitandoMayor} className="h-12 w-full rounded-xl bg-foreground text-[15px] text-white hover:bg-black">
+      {loading ? 'Procesando...' : 'Pagar y completar'}
+    </Button>
+  );
+
+  return (
+    <>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-5">
+        <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+          {(error || aviso) && <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{aviso || error}</div>}
+
+          {descuentoMayor > 0 && (
+            <div className="mb-4 flex flex-col gap-3 rounded-[14px] border border-[#ecd9ae] bg-[#fbf1dc] px-3.5 py-3 text-[13px] sm:flex-row sm:items-start">
+              <div className="flex-1">
+                <b className="block">Este pedido tiene descuento al mayor ({usd(descuentoMayor)})</b>
+                Con Cashea no aplica. Al quitarlo el total pasa de {usd(total)} a {usd(r2(total + descuentoMayor))}.
+              </div>
+              <Button onClick={quitarMayor} disabled={quitandoMayor || loading} className="h-9 rounded-[9px] bg-foreground px-3.5 text-[12.5px] text-white hover:bg-black">
+                {quitandoMayor ? 'Quitando...' : 'Quitar descuento'}
+              </Button>
+            </div>
+          )}
+
+          {paso(1, 'Inicial que pagó el cliente', 'Entra al banco como cualquier pago')}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className={etiqueta}>Banco</label>
+              <select className={campo} value={bancoId ?? ''} onChange={(e) => setBancoId(e.target.value ? Number(e.target.value) : null)} disabled={loading}>
+                <option value="">-- Selecciona banco --</option>
+                {bancos.map((b) => (<option key={b.id} value={b.id}>{b.nombre}</option>))}
+              </select>
+            </div>
+            <div>
+              <label className={etiqueta}>Forma de pago</label>
+              <select className={campo} value={formaId ?? ''} onChange={(e) => setFormaId(e.target.value ? Number(e.target.value) : null)} disabled={loading}>
+                <option value="">-- Selecciona forma --</option>
+                {formas.map((f) => (<option key={f.id} value={f.id}>{f.nombre}</option>))}
+              </select>
+            </div>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
+            <div>
+              <label className={etiqueta}>Monto de la inicial ({enBs ? 'Bs' : banco?.moneda || '$'})</label>
+              <input className={campo} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} disabled={loading} placeholder="0,00" />
+            </div>
+            <div>
+              <label className={etiqueta}>Referencia <span className="font-medium text-red-700">(requerida)</span></label>
+              <input className={campo} value={referencia} onChange={(e) => setReferencia(e.target.value)} disabled={loading} placeholder="Nº de la operación" />
+            </div>
+            <div>
+              <label className={etiqueta}>Fecha</label>
+              <input type="date" className={campo} value={fecha} onChange={(e) => setFecha(e.target.value)} disabled={loading} />
+            </div>
+          </div>
+          <p className="mt-2.5 text-[13px] text-muted-foreground">
+            Inicial → equivale a <b className="text-foreground">{usd(inicialUsd)}</b>{enBs ? ' con la tasa del pedido' : ''}.
+            {enBs && !(tasa > 0) && <span className="text-red-700"> El pedido no tiene tasa.</span>}
+          </p>
+
+          <hr className="my-[18px] border-0 border-t border-dashed border-border" />
+
+          {paso(2, 'Lo que paga Cashea', 'Se calcula solo: total del pedido − inicial', true)}
+          <div className="rounded-[14px] border border-[#e3daf6] bg-[#f6f2fd] px-4 py-3.5">
+            <div className="font-bell-mt text-[30px] leading-none" style={{ color: '#3f2a80' }}>
+              {usd(financiado)}{tasa > 0 && <small className="ml-1.5 font-sans text-xs text-[#6f5fa3]">{bs(financiado * tasa)}</small>}
+            </div>
+            <p className="mt-1 text-[12.5px] text-[#5d5180]">Queda <b>por cobrar a Cashea</b>. Llega al banco con el depósito de la semana.</p>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className={etiqueta}>Cuotas <span className="font-medium text-red-700">(requerida)</span></label>
+              <div className="mt-1 grid grid-cols-2 gap-2" role="radiogroup" aria-label="Cuotas">
+                {([3, 6] as const).map((n) => (
+                  <button key={n} type="button" role="radio" aria-checked={cuotas === n} onClick={() => setCuotas(n)} disabled={loading}
+                    className={`h-11 rounded-[11px] border text-sm font-semibold transition ${cuotas === n ? 'text-white' : 'border-input bg-background text-foreground hover:border-foreground'}`}
+                    style={cuotas === n ? { background: MORADO, borderColor: MORADO } : undefined}>
+                    {n} cuotas
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className={etiqueta}>N.º de orden de Cashea <span className="font-medium text-muted-foreground">(opcional)</span></label>
+              <input className={campo} value={orden} onChange={(e) => setOrden(e.target.value)} disabled={loading} placeholder="Ej. 8841203" />
+              <p className="mt-1 text-[11.5px] text-muted-foreground">Sirve para buscarla en el reporte de Cashea.</p>
+            </div>
+          </div>
+        </div>
+
+        <aside className="flex flex-col gap-2.5 rounded-2xl border border-border bg-card p-4 sm:p-5 lg:sticky lg:top-0">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Total del pedido</p>
+          <div className="flex flex-wrap items-baseline gap-x-3">
+            <span className="font-bell-mt text-[36px] leading-none">{usd(total)}</span>
+            {tasa > 0 && <span className="text-sm text-muted-foreground">{bs(total * tasa)}</span>}
+          </div>
+          {pagadoAntes > 0.009 && (
+            <div className="flex justify-between border-t border-border pt-2.5 text-sm"><span>Ya pagado</span><b className="tabular-nums">{usd(pagadoAntes)}</b></div>
+          )}
+          <div className="flex justify-between border-t border-border pt-2.5 text-sm">
+            <span>Inicial<small className="block text-[11.5px] text-muted-foreground">{banco ? banco.nombre : '—'}{formaId ? ` · ${formas.find((f) => f.id === formaId)?.nombre || ''}` : ''}</small></span>
+            <b className="tabular-nums">{usd(inicialUsd)}</b>
+          </div>
+          <div className="flex justify-between border-t border-border pt-2.5 text-sm">
+            <span>Lo paga Cashea<small className="block text-[11.5px] text-muted-foreground">Por cobrar{cuotas ? ` · ${cuotas} cuotas` : ''}</small></span>
+            <b className="tabular-nums" style={{ color: MORADO }}>{usd(financiado)}</b>
+          </div>
+          <div className="flex justify-between border-t border-border pt-2.5 text-sm">
+            <span>Falta pagar</span><b className="tabular-nums text-green-700">$0,00</b>
+          </div>
+          <div className="mt-1 hidden lg:block">{boton}</div>
+          <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">Quedan dos pagos en el pedido y el pedido se completa como siempre.</p>
+        </aside>
+      </div>
+
+      {/* Teléfono y tablet: el botón fijo abajo */}
+      <div className="sticky bottom-0 z-20 -mx-4 mt-4 border-t border-border bg-card px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-2.5 sm:-mx-5 lg:hidden">
+        <div className="mb-2 flex justify-between text-[13px]"><span>Inicial + Cashea cubren el total</span><b className="text-green-700">Falta $0,00</b></div>
+        {boton}
+      </div>
+    </>
+  );
+}

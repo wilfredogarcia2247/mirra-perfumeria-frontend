@@ -5,16 +5,21 @@ import { Download, Search, X } from 'lucide-react';
 import { Layout } from '@/components/Layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { getPagosLista } from '@/integrations/api';
+import { getPagosLista, getCasheaPorCobrar } from '@/integrations/api';
+import CasheaCobro, { DatosCashea, MORADO } from '@/components/CasheaCobro';
+import { usePuedeVerCostos } from '@/hooks/use-ver-costos';
 
 // Finanzas → Pagos (2026-12-12, maqueta maquetas/estilo-nuevo/panel-pagos.html aprobada por el dueño):
 // cada pago registrado en los pedidos, por banco y período. Solo muestra; tocar un pago abre su pedido.
 // "Registró" se guarda desde esta versión (pagos.usuario); los pagos de antes salen "sin dato".
+// Cashea (2026-12-12): la parte que financia Cashea no va en los bancos sino en la tarjeta "Por cobrar a Cashea";
+// el depósito aparece en su banco solo cuando se marca "Llegó el depósito".
 
 interface Pago {
   id: number; fecha: string; pedido_id: number | null; cliente: string | null; pedido_estado: string | null;
   banco_id: number | null; banco: string; moneda: string; forma: string; referencia: string;
   monto: number; tasa: number | null; usd: number | null; registro: string | null;
+  cashea?: 'inicial' | 'financiado' | null; cashea_cuotas?: number | null; tipo?: string; deposito_id?: number;
 }
 
 type Periodo = 'hoy' | 'ayer' | 'semana' | 'mes' | 'pasado' | 'fechas';
@@ -77,6 +82,8 @@ function Quien({ nombre, chico }: { nombre: string | null; chico?: boolean }) {
     </span>
   );
 }
+const TagCashea = ({ p }: { p: Pago }) => (p.cashea === 'inicial' || p.tipo === 'deposito_cashea'
+  ? <span className="ml-1.5 whitespace-nowrap rounded-full border border-[#ddd2f3] bg-[#f1ecfb] px-2 py-px text-[11px] font-bold text-[#5b3fa0]">{p.tipo === 'deposito_cashea' ? 'Cashea · no es venta' : `Cashea · inicial${p.cashea_cuotas ? ` · ${p.cashea_cuotas} cuotas` : ''}`}</span> : null);
 const Cancelado = ({ p }: { p: Pago }) => (String(p.pedido_estado || '').toLowerCase() === 'cancelado'
   ? <span className="ml-1.5 whitespace-nowrap rounded-full bg-[#fbeceb] px-2 py-px text-[11px] font-semibold text-[#b3261e]">Pedido cancelado</span> : null);
 
@@ -89,6 +96,8 @@ export default function Pagos() {
   const [forma, setForma] = useState('');
   const [texto, setTexto] = useState('');
   const [mostrar, setMostrar] = useState(POR_PAGINA);
+  const [verCashea, setVerCashea] = useState(false);
+  const puedeDepositar = usePuedeVerCostos(); // Admin o Contabilidad
   const [desde, hasta] = fechasDe(periodo, desdeElegido, hastaElegido);
 
   const consulta = useQuery<Pago[]>({
@@ -96,7 +105,11 @@ export default function Pagos() {
     queryFn: () => getPagosLista(desde, hasta),
     staleTime: 30_000,
   });
-  const delPeriodo = useMemo(() => consulta.data || [], [consulta.data]);
+  // Lo que financia Cashea no entró a ningún banco: va en "Por cobrar a Cashea"
+  const delPeriodo = useMemo(() => (consulta.data || []).filter((p) => p.cashea !== 'financiado'), [consulta.data]);
+  const cashea = useQuery<DatosCashea>({ queryKey: ['cashea-por-cobrar'], queryFn: getCasheaPorCobrar, staleTime: 30_000 });
+  const hayCashea = !!cashea.data && cashea.data.semanas.length > 0;
+  const refrescarCashea = () => { cashea.refetch(); consulta.refetch(); };
 
   // Búsqueda: referencia, cliente o número de pedido
   const buscados = useMemo(() => {
@@ -131,11 +144,11 @@ export default function Pagos() {
   // Cifras
   const usd = lista.reduce((s, p) => s + (p.usd || 0), 0);
   const sinUsd = lista.some((p) => p.usd == null);
-  const pedidos = new Set(lista.map((p) => p.pedido_id)).size;
+  const pedidos = new Set(lista.filter((p) => p.pedido_id).map((p) => p.pedido_id)).size;
   const dias = new Set(lista.map((p) => p.fecha.slice(0, 10))).size || 1;
   const masUsada = [...formas].sort((a, b) => b[1] - a[1])[0];
 
-  const cambiarBanco = (id: number | null) => { setBanco(id); setForma(''); setMostrar(POR_PAGINA); };
+  const cambiarBanco = (id: number | null) => { setBanco(id); setForma(''); setMostrar(POR_PAGINA); setVerCashea(false); };
   const abrirPedido = (p: Pago) => { if (p.pedido_id) navigate(`/pedidos?pedido=${p.pedido_id}`); };
 
   // Grupos por día (con el total del día de toda la lista filtrada, no solo lo visible)
@@ -237,7 +250,7 @@ export default function Pagos() {
               <button
                 type="button"
                 onClick={() => cambiarBanco(null)}
-                className={`w-[150px] shrink-0 rounded-[14px] border bg-card p-3 text-left md:w-auto ${banco == null ? 'border-[#2b2622] shadow-[inset_0_0_0_1px_#2b2622]' : 'border-border'}`}
+                className={`w-[150px] shrink-0 rounded-[14px] border bg-card p-3 text-left md:w-auto ${banco == null && !verCashea ? 'border-[#2b2622] shadow-[inset_0_0_0_1px_#2b2622]' : 'border-border'}`}
               >
                 <span className="text-[12.5px] font-semibold">Todos los bancos</span>
                 <span className="mt-1.5 block text-[14px] font-semibold leading-snug">
@@ -251,7 +264,7 @@ export default function Pagos() {
                   key={b.id}
                   type="button"
                   onClick={() => cambiarBanco(b.id)}
-                  className={`w-[150px] shrink-0 rounded-[14px] border bg-card p-3 text-left md:w-auto ${banco === b.id ? 'border-[#2b2622] shadow-[inset_0_0_0_1px_#2b2622]' : 'border-border'}`}
+                  className={`w-[150px] shrink-0 rounded-[14px] border bg-card p-3 text-left md:w-auto ${banco === b.id && !verCashea ? 'border-[#2b2622] shadow-[inset_0_0_0_1px_#2b2622]' : 'border-border'}`}
                 >
                   <span className="flex items-center gap-1.5 text-[12.5px] font-semibold"><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: b.color }} /><span className="truncate">{b.nombre}</span></span>
                   <span className="mt-1.5 block whitespace-nowrap font-bell-mt text-[20px] leading-tight">
@@ -260,7 +273,28 @@ export default function Pagos() {
                   <span className="text-[11.5px] text-muted-foreground">{b.pagos.length} pago{b.pagos.length === 1 ? '' : 's'}</span>
                 </button>
               ))}
+              {hayCashea && cashea.data && (
+                <button
+                  type="button"
+                  onClick={() => { setVerCashea(true); setBanco(null); setForma(''); }}
+                  className={`w-[160px] shrink-0 rounded-[14px] border p-3 text-left md:w-auto ${verCashea ? 'border-[#5b3fa0] bg-[#faf8fe] shadow-[inset_0_0_0_1px_#5b3fa0]' : 'border-dashed border-[#cfc2ee] bg-[#faf8fe]'}`}
+                >
+                  <span className="flex items-center gap-1.5 text-[12.5px] font-semibold"><span className="h-2 w-2 shrink-0 rounded-full bg-[#7b5cd6]" /><span className="truncate">Por cobrar a Cashea</span></span>
+                  <span className="mt-1.5 block whitespace-nowrap font-bell-mt text-[20px] leading-tight">
+                    <small className="mr-1 font-sans text-[11px] text-muted-foreground">$</small>{nf(cashea.data.resumen.debe)}
+                  </span>
+                  <span className="text-[11.5px] text-muted-foreground">
+                    {cashea.data.resumen.semanas_sin_depositar
+                      ? <><b style={{ color: MORADO }}>{cashea.data.resumen.semanas_sin_depositar} semana{cashea.data.resumen.semanas_sin_depositar === 1 ? '' : 's'}</b> sin depositar</>
+                      : 'Al día'}
+                  </span>
+                </button>
+              )}
             </div>
+
+            {verCashea && cashea.data && <CasheaCobro datos={cashea.data} puedeDepositar={puedeDepositar} onCambio={refrescarCashea} />}
+
+            {!verCashea && (<>
 
             {/* Cifras (en el teléfono solo las dos primeras) */}
             <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -338,7 +372,7 @@ export default function Pagos() {
                           <tr key={p.id} onClick={() => abrirPedido(p)} className="cursor-pointer border-b border-[#f0e9de] last:border-0 hover:bg-[#fbf7f0]">
                             <td className="whitespace-nowrap px-3.5 py-2.5 tabular-nums text-muted-foreground">{hora(p.fecha)}</td>
                             <td className="px-3.5 py-2.5">
-                              <p className="font-semibold">{p.pedido_id ? `N.º ${p.pedido_id}` : 'Sin pedido'}<Cancelado p={p} /></p>
+                              <p className="font-semibold">{p.pedido_id ? `N.º ${p.pedido_id}` : p.tipo === 'deposito_cashea' ? 'Depósito de Cashea' : 'Sin pedido'}<Cancelado p={p} /><TagCashea p={p} /></p>
                               <p className="text-xs text-muted-foreground">{p.cliente || '—'}</p>
                             </td>
                             <td className="px-3.5 py-2.5">
@@ -380,7 +414,7 @@ export default function Pagos() {
                               {montoCon(p, false)}
                             </span>
                             <span className="flex justify-between gap-2 text-xs text-muted-foreground">
-                              <span className="min-w-0 truncate">{p.pedido_id ? `N.º ${p.pedido_id}` : 'Sin pedido'} · {p.forma}{p.referencia ? ` · ${p.referencia}` : ''}</span>
+                              <span className="min-w-0 truncate">{p.pedido_id ? `N.º ${p.pedido_id}` : p.tipo === 'deposito_cashea' ? 'No es venta' : 'Sin pedido'}{p.cashea === 'inicial' ? ' · inicial Cashea' : ''} · {p.forma}{p.referencia ? ` · ${p.referencia}` : ''}</span>
                               <span className="shrink-0">{hora(p.fecha)}</span>
                             </span>
                             {(p.moneda === 'Bs' || p.registro || String(p.pedido_estado || '').toLowerCase() === 'cancelado') && (
@@ -405,10 +439,13 @@ export default function Pagos() {
               </>
             )}
 
-            <p className="text-xs text-muted-foreground">
+            </>)}
+
+            {!verCashea && <p className="text-xs text-muted-foreground">
               Cada banco suma en su propia moneda; "≈ $" es lo que equivale con la tasa guardada en cada pago (o la del pedido si falta).
               La hora es la de cuando se registró el pago. "Registró" se guarda desde esta versión: los pagos de antes salen como "sin dato".
-            </p>
+              {hayCashea ? ' Lo que financia Cashea está en "Por cobrar a Cashea"; su depósito aparece en el banco al marcarlo.' : ''}
+            </p>}
           </>
         )}
       </div>

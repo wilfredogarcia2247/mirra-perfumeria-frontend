@@ -2468,6 +2468,11 @@ export default function Pedidos() {
                     {selectedPedido.estado}
                   </span>
                 )}
+                {selectedPedido && [...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#ddd2f3] bg-[#f1ecfb] px-2 py-[3px] font-sans text-[11.5px] font-bold text-[#5b3fa0] pointer-events-none">
+                    <span className="inline-block h-[6px] w-[6px] rounded-full bg-[#7b5cd6]" />Cashea
+                  </span>
+                )}
               </DialogTitle>
               <DialogDescription className="text-sm text-gray-500 mt-1">
                 {selectedPedido ? (
@@ -3338,6 +3343,12 @@ export default function Pedidos() {
                 <PaymentByBank
                   embedded={true}
                   pedidoId={selectedPedido?.id ?? 0}
+                  onPedidoActualizado={(fresh: any) => {
+                    const id = Number(fresh?.id);
+                    if (!id) return;
+                    setSelectedPedido((s: any) => (s && Number(s.id) === id ? { ...s, ...fresh } : s));
+                    setPedidos((list) => (Array.isArray(list) ? list.map((p: any) => (p.id === id ? { ...p, ...fresh } : p)) : list));
+                  }}
                   onSuccess={async (data: any) => {
                     const currentId = selectedPedido?.id;
                     // Asegurar que actualizamos pagosMap para que el listado muestre 'Pagado'
