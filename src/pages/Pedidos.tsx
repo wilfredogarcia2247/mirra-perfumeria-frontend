@@ -7,6 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { CasheaDelPedido } from '@/components/CasheaCobro';
+import { PagosDelPedido } from '@/components/PagosDelPedido';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
 import EditarEntregaDialog from '@/components/EditarEntregaDialog';
@@ -2932,57 +2933,12 @@ export default function Pedidos() {
                   </div>
                   {/* Vista de pagos en solo lectura (se puede abrir para pedidos completados) */}
                   {selectedPedido && showPaymentsView && (
-                    <div id="payments-view-panel" className="mt-4 p-4 bg-white border rounded">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="font-medium">Pagos ({((selectedPedido.pagos || selectedPedido.pagos_venta || selectedPedido.payments) || []).length})</div>
-                        <button className="text-sm text-sky-600 hover:underline" onClick={() => setShowPaymentsView(false)}>Cerrar</button>
-                      </div>
-                      <div className="space-y-2">
-                        {(((selectedPedido.pagos || selectedPedido.pagos_venta || selectedPedido.payments) || []) as any[]).map((pay: any, idx: number) => {
-                          const monto = Number(pay?.monto ?? pay?.amount ?? 0);
-                          const equiv = pay?.equivalencia ?? pay?.equivalente ?? null;
-                          const forma = pay?.forma_nombre ?? pay?.forma_pago?.nombre ?? pay?.forma_pago_id ?? '—';
-                          const banco = pay?.banco_nombre ?? pay?.banco?.nombre ?? pay?.banco_id ?? '—';
-                          const ref = pay?.referencia ?? pay?.ref ?? '';
-                          const fecha = pay?.fecha_transaccion ?? pay?.created_at ?? pay?.createdAt ?? '';
-                          // Determinar símbolo/etiqueta de moneda para el pago
-                          const simbolo = pay?.tasa_simbolo ?? (pay?.tasa && pay.tasa.simbolo) ?? pay?.banco?.moneda ?? selectedPedido?.tasa_simbolo ?? 'Bs';
-                          const montoStr = Number.isFinite(monto) ? `${simbolo} ${monto.toFixed(2)}` : String(monto);
-                          return (
-                            <div key={idx} className="p-2 border rounded bg-gray-50">
-                              <div className="flex justify-between items-center">
-                                <div>
-                                  <div className="font-medium">{montoStr}</div>
-                                  <div className="text-xs text-gray-500">{forma} {banco ? `— ${banco}` : ''}</div>
-                                </div>
-                                <div className="text-right">
-                                  {/* Equivalencia: preferir campo explícito, si no existe calcular como monto / tasa */}
-                                  {(() => {
-                                    try {
-                                      const tasaCand = pay?.tasa_monto ?? pay?.tasa ?? pay?.tasa_cambio_monto ?? selectedPedido?.tasa_cambio_monto ?? selectedPedido?.tasa ?? null;
-                                      const tasaNum = typeof tasaCand === 'number' ? tasaCand : (tasaCand ? Number(String(tasaCand).replace(',', '.')) : null);
-                                      let computed: number | null = null;
-                                      if (equiv !== null && equiv !== undefined && Number.isFinite(Number(equiv))) {
-                                        computed = Number(equiv);
-                                      } else if (Number.isFinite(monto) && Number.isFinite(tasaNum) && tasaNum !== 0) {
-                                        computed = monto / tasaNum;
-                                      }
-                                      return (
-                                        <div className="text-sm">Equiv.: {computed !== null && Number.isFinite(computed) ? computed.toFixed(2) : '—'}</div>
-                                      );
-                                    } catch (e) {
-                                      return <div className="text-sm">Equiv.: —</div>;
-                                    }
-                                  })()}
-                                  {ref && <div className="text-xs text-gray-500">ref: {ref}</div>}
-                                  {fecha && <div className="text-xs text-gray-500">{String(fecha)}</div>}
-                                </div>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <PagosDelPedido
+                      pedidoId={Number(selectedPedido.id)}
+                      pagos={((selectedPedido.pagos || selectedPedido.pagos_venta || selectedPedido.payments) || []) as any[]}
+                      total={persistedTotals.final}
+                      onCerrar={() => setShowPaymentsView(false)}
+                    />
                   )}
 
                   {/* Formulario compacto para añadir pago directamente (útil cuando pedido ya está completado) */}

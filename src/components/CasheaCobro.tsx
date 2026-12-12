@@ -27,7 +27,7 @@ export function IrAlPedido({ onClick }: { onClick: () => void }) {
 
 type Parte = {
   clave: string; pago_id: number; pedido_id: number | null; cliente: string | null; dia: string; cuotas: number | null; orden: string | null;
-  financiado: number; inicial: { moneda: string; monto: number }[]; cancelado: boolean;
+  financiado: number; inicial_usd?: number; pedido_total?: number; inicial: { moneda: string; monto: number }[]; cancelado: boolean;
   parte: number; de: number; semana: string; monto: number; esperado: number; llega_hasta: string; cobrada: string | null; deposito_id: number | null;
 };
 type Deposito = {
@@ -55,7 +55,7 @@ const usd = (n: number) => `$${nf(n)}`;
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const corto = (f: string) => { const [, m, d] = f.split('-').map(Number); return `${d} ${MESES[m - 1]}`; };
+export const corto = (f: string) => { const [, m, d] = f.split('-').map(Number); return `${d} ${MESES[m - 1]}`; };
 const conDia = (f: string) => { const [y, m, d] = f.split('-').map(Number); return `${DIAS[new Date(y, m - 1, d).getDay()]} ${d}`; };
 const conDiaMes = (f: string) => `${conDia(f)} ${MESES[Number(f.split('-')[1]) - 1]}`;
 const leerNumero = (t: string) => {
@@ -182,13 +182,19 @@ export default function CasheaCobro({ datos, puedeDepositar, onCambio }: { datos
                   <b className="font-semibold">N.º {p.pedido_id} · {p.cliente || 'Sin nombre'}</b>
                   {p.cancelado && <span className="ml-1.5 whitespace-nowrap rounded-full bg-[#fbeceb] px-2 py-px text-[11px] font-semibold text-[#b3261e]">Pedido cancelado</span>}
                   {!p.cancelado && p.cobrada && <span className="ml-1.5 whitespace-nowrap rounded-full bg-[#e8f3ec] px-2 py-px text-[11px] font-semibold text-[#2f7a4b]">Cobrada {corto(p.cobrada)}</span>}
-                  <span className="block text-xs text-muted-foreground">
+                  {p.pedido_total ? (
+                    <span className="mt-0.5 block">
+                      Pedido <b className="font-semibold">{usd(p.pedido_total)}</b> · inicial <b className="font-semibold">{((p.inicial_usd || 0) / p.pedido_total * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })}&nbsp;%</b> ({usd(p.inicial_usd || 0)})
+                    </span>
+                  ) : null}
+                  <span className="mt-0.5 block text-xs text-muted-foreground">
                     venta {corto(p.dia)}{p.cuotas ? ` · ${p.cuotas} cuotas` : ''}{p.de > 1 ? ` · ${textoParte(p)}` : ''}{p.orden ? ` · orden ${p.orden}` : ''}
                     {p.inicial.length ? ` · inicial ${p.inicial.map((i) => (i.moneda === 'Bs' ? `Bs ${nf(i.monto)}` : `${i.moneda} ${nf(i.monto)}`)).join(' + ')}` : ''}
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
                   <b className={`tabular-nums ${p.cancelado ? 'text-muted-foreground line-through' : ''}`}>{usd(p.monto)}</b>
+                  <small className="-mt-1 text-[11px] text-muted-foreground">{p.de > 1 ? textoParte(p) : 'financió Cashea'}</small>
                   {p.pedido_id ? <IrAlPedido onClick={() => navigate(`/pedidos?pedido=${p.pedido_id}`)} /> : null}
                 </span>
               </div>
