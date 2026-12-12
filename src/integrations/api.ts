@@ -715,6 +715,9 @@ export async function registrarDepositoCashea(datos: any) {
 export async function deshacerDepositoCashea(id: number) {
   return apiFetch(`/pagos/cashea/depositos/${id}`, { method: 'DELETE' });
 }
+export async function getCasheaDePedido(pedidoId: number) {
+  return apiFetch(`/pagos/cashea/pedido/${pedidoId}`);
+}
 
 export async function getPagosLista(desde: string, hasta: string, bancoId?: number | null) {
   const ps = new URLSearchParams({ desde, hasta });
