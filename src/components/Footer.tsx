@@ -14,6 +14,8 @@ export default function Footer() {
             <ul className="space-y-2">
               <li><a href="/" className="text-mirra-suave hover:text-mirra-tinta transition">Catálogo</a></li>
               <li><a href="/perfumes-arabes" className="text-mirra-suave hover:text-mirra-tinta transition">Perfumes inspirados en árabes</a></li>
+              <li><a href="/perfumes-nicho" className="text-mirra-suave hover:text-mirra-tinta transition">Perfumes inspirados en nicho</a></li>
+              <li><a href="/perfumes-al-mayor" className="text-mirra-suave hover:text-mirra-tinta transition">Perfumes al mayor</a></li>
               <li><a href="/about" className="text-mirra-suave hover:text-mirra-tinta transition">Sobre Nosotros</a></li>
               <li><a href="/comunidad" className="text-mirra-suave hover:text-mirra-tinta transition">Comunidad y reseñas</a></li>
               <li><a href="/terminos" className="text-mirra-suave hover:text-mirra-tinta transition">Términos y condiciones</a></li>

@@ -1,6 +1,7 @@
 {
   "ruta": "/perfumes-arabes",
   "titulo": "Perfumes inspirados en árabes",
+  "pestana": "Inspirados en árabes",
   "texto": "Fragancias inspiradas en Lattafa, Armaf, Afnan, Al Haramain, Orientica y otras casas árabes, preparadas en Maracaibo.",
   "casas": ["lattafa", "armaf", "afnan", "al haramain", "alharamain", "orientica", "bharara", "rasasi", "maison alhambra", "french avenue", "ahli", "zakat", "emmir"]
 }

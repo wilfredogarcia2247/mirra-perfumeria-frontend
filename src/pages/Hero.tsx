@@ -17,7 +17,7 @@ import { getImageUrl } from '@/lib/utils';
 import { trackCatalogPageView } from '@/lib/google-ads';
 import { toast } from 'sonner';
 import { SLUG_FAVORITOS, useFavoritos } from '@/lib/favoritos';
-import { RUTA_ARABES, SLUG_ARABES, TEXTO_ARABES, TITULO_ARABES, esArabe } from '@/lib/perfumesArabes';
+import { COLECCIONES, type SlugColeccion } from '@/lib/colecciones';
 import { idDesdeSlug, slugPerfume } from '@/lib/compartir';
 import { tituloDeRuta } from '@/lib/paginasSeo';
 import { ArrowLeft, Loader2, X, Search, User, Phone, FileText, Trash2, Send, MessageCircle, TicketPercent, Check, Heart } from 'lucide-react';
@@ -49,7 +49,7 @@ interface CuponPublico {
 const leerLista = (valor: string | null, validos: readonly { v: string }[]) =>
   (valor || '').split(',').filter((v) => validos.some((x) => x.v === v));
 
-export default function Hero({ coleccion }: { coleccion?: string } = {}) {
+export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) {
   const [fullProducts, setFullProducts] = useState<Product[] | null>(null);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
   const isMobile = useIsMobile();
@@ -60,7 +60,8 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
   const [total, setTotal] = useState<number | null>(null);
   const { categorySlug, perfumeSlug } = useParams();
   const selectedCategory = coleccion || categorySlug || 'all';
-  const enArabes = coleccion === SLUG_ARABES;
+  // Páginas de inspirados en árabes o en nicho
+  const enColeccion = coleccion ? COLECCIONES[coleccion] : undefined;
   const enFavoritos = selectedCategory === SLUG_FAVORITOS;
   const favoritos = useFavoritos();
   const [search, setSearch] = useState<string>('');
@@ -333,8 +334,8 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
       // "Mis favoritos": en el orden en que se marcaron (el último primero)
       : enFavoritos
       ? [...favoritos].map((id) => filtered.find((p) => p.id === id)).filter((p): p is Product => Boolean(p))
-      : enArabes
-      ? filtered.filter(esArabe)
+      : enColeccion
+      ? filtered.filter(enColeccion.es)
       : filtered.filter((product) => {
         // Un perfume unisex (Hombre y Mujer) aparece en las dos categorías
         const names = product.categories && product.categories.length > 0 ? product.categories : [product.category || ''];
@@ -346,7 +347,7 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
     setBaseFiltros(categoryFiltered);
     setFullProducts(conFiltros);
     setTotal(conFiltros.length);
-  }, [catalogProducts, search, selectedCategory, seleccion, enFavoritos, enArabes, favoritos]);
+  }, [catalogProducts, search, selectedCategory, seleccion, enFavoritos, enColeccion, favoritos]);
 
   useEffect(() => {
     setPage(1);
@@ -414,7 +415,7 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
   // ¿Hay perfumes con ficha para armar el Set toda ocasión? (si no, no se muestra nada del set)
   const conSet = useMemo(() => haySet(catalogProducts), [catalogProducts]);
 
-  const productosPortada = useMemo(() => (enArabes ? catalogProducts.filter(esArabe) : catalogProducts), [catalogProducts, enArabes]);
+  const productosPortada = useMemo(() => (enColeccion ? catalogProducts.filter(enColeccion.es) : catalogProducts), [catalogProducts, enColeccion]);
 
   // Filtros rápidos: solo los que tienen perfumes. Primero el botón del set, luego Todos / Hombre / Mujer.
   const filtrosRapidos = (() => {
@@ -428,8 +429,8 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
     const nFav = catalogProducts.filter((p) => favoritos.has(p.id)).length;
     // Va de primera para que en el teléfono se vea sin deslizar la fila
     if (nFav > 0 || enFavoritos) lista.unshift({ slug: SLUG_FAVORITOS, label: `♥ Mis favoritos${nFav ? ` (${nFav})` : ''}` });
-    // La pestaña de inspirados en árabes solo se ve estando en su página (se llega por Google o el pie)
-    if (enArabes) lista.unshift({ slug: SLUG_ARABES, label: 'Inspirados en árabes' });
+    // La pestaña de inspirados en árabes o en nicho solo se ve estando en su página (se llega por Google o el pie)
+    if (enColeccion) lista.unshift({ slug: enColeccion.slug, label: enColeccion.pestana });
     return lista.length > 1 ? lista : [];
   })();
 
@@ -449,7 +450,7 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
     if (paramFamilia) filtros.set('familia', paramFamilia);
     if (paramMomento) filtros.set('momento', paramMomento);
     const query = filtros.toString() ? `?${filtros.toString()}` : '';
-    navigate(`${slug === 'all' ? '/' : slug === SLUG_ARABES ? RUTA_ARABES : `/categoria/${slug}`}${query}`, { state: { keepScroll: true } });
+    navigate(`${slug === 'all' ? '/' : slug === enColeccion?.slug ? enColeccion.ruta : `/categoria/${slug}`}${query}`, { state: { keepScroll: true } });
     setPage(1);
     subirALaLista();
   }
@@ -607,27 +608,27 @@ export default function Hero({ coleccion }: { coleccion?: string } = {}) {
 
       <PortadaCinta
         products={productosPortada}
-        selectedCategory={enFavoritos || enArabes ? 'all' : selectedCategory}
-        titulo={enArabes ? TITULO_ARABES : undefined}
-        texto={enArabes ? TEXTO_ARABES : undefined}
+        selectedCategory={enFavoritos || enColeccion ? 'all' : selectedCategory}
+        titulo={enColeccion?.titulo}
+        texto={enColeccion?.texto}
       />
 
-      {!loading && !enArabes && catalogProducts.length > 0 && (
+      {!loading && !enColeccion && catalogProducts.length > 0 && (
         <div className="relative z-10">
           <FeaturedShowcase products={catalogProducts} onAddToCart={handleAddFromSheet} />
         </div>
       )}
 
-      {!loading && !enArabes && conSet && <FranjaSetTodaOcasion productos={catalogProducts} />}
+      {!loading && !enColeccion && conSet && <FranjaSetTodaOcasion productos={catalogProducts} />}
 
       <div id="catalog" className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 relative z-10">
         <div className="text-center mb-8 sm:mb-12 px-2">
-          <h2 className={`text-[26px] sm:text-4xl font-bell-mt font-normal text-mirra-tinta mb-2 sm:mb-3 ${enArabes ? '' : 'capitalize'}`}>
-            {selectedCategory === 'all' ? 'Nuestros Productos' : enArabes ? 'Elige el tuyo' : enFavoritos ? 'Mis favoritos' : `Nuestros Productos - ${selectedCategory.split('-').join(' ')}`}
+          <h2 className={`text-[26px] sm:text-4xl font-bell-mt font-normal text-mirra-tinta mb-2 sm:mb-3 ${enColeccion ? '' : 'capitalize'}`}>
+            {selectedCategory === 'all' ? 'Nuestros Productos' : enColeccion ? 'Elige el tuyo' : enFavoritos ? 'Mis favoritos' : `Nuestros Productos - ${selectedCategory.split('-').join(' ')}`}
           </h2>
           <div className="w-11 h-px bg-mirra-oro mx-auto mb-4 sm:mb-5"></div>
           <p className="text-mirra-suave text-[13px] sm:text-base leading-relaxed max-w-2xl mx-auto">
-            {enFavoritos ? 'Los perfumes que marcaste con el corazón. Se guardan en este teléfono.' : enArabes ? 'Son inspirados, no originales. Toca uno para ver sus notas y tamaños.' : categorySlug ? `Explora nuestra selección de ${categorySlug.replace(/-/g, ' ')}` : 'Descubre nuestra exclusiva colección de fragancias que capturan la esencia de la elegancia y el lujo.'}
+            {enFavoritos ? 'Los perfumes que marcaste con el corazón. Se guardan en este teléfono.' : enColeccion ? 'Son inspirados, no originales. Toca uno para ver sus notas y tamaños.' : categorySlug ? `Explora nuestra selección de ${categorySlug.replace(/-/g, ' ')}` : 'Descubre nuestra exclusiva colección de fragancias que capturan la esencia de la elegancia y el lujo.'}
           </p>
         </div>
         <div className="mb-5 sm:mb-8 flex flex-col md:flex-row md:items-center md:justify-center">

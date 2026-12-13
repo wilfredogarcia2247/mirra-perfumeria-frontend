@@ -173,7 +173,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
           {/* Logo y nombre */}
           <div className="flex items-center space-x-3">
             <Link to="/" className="flex items-center space-x-3 [@media(max-width:359px)]:space-x-2" aria-label="Mirra Perfumería · Inicio">
-              <div className="tablet:shrink-0 bg-white rounded-full border border-[#e3d3bb] overflow-hidden">
+              <div className="shrink-0 bg-white rounded-full border border-[#e3d3bb] overflow-hidden">
                 {/* isotipo.png: el emblema recortado y centrado de logoColor.png (que trae mucho margen blanco) */}
                 <img
                   src="/isotipo.png"
@@ -192,8 +192,9 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
             </Link>
           </div>
 
-          {/* Menú de navegación */}
-          <nav className="hidden md:flex tabletv:hidden items-center space-x-1">
+          {/* Menú de navegación: completo solo desde 1160 px, donde cabe. Más angosto (tablet vertical, teléfono
+              acostado, ventana pequeña) se usa el menú de las tres rayas para que no se salgan el corazón y el carrito */}
+          <nav className="hidden [@media(min-width:1160px)]:flex items-center space-x-1">
             <Link
               to="/"
               className="px-4 py-2 text-mirra-tinta/80 hover:text-mirra-tinta font-medium rounded-lg transition-colors"
@@ -287,7 +288,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
             {/* Botón de menú móvil */}
             <button
               onClick={toggleMenu}
-              className="md:hidden tabletv:block p-2 text-mirra-tinta rounded-full hover:bg-mirra-crema transition-colors"
+              className="[@media(min-width:1160px)]:hidden p-2 text-mirra-tinta rounded-full hover:bg-mirra-crema transition-colors"
               aria-label="Menú"
             >
               {isMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
@@ -298,7 +299,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
 
       {/* Menú móvil */}
       <div
-        className={`md:hidden tabletv:block bg-white transition-all duration-300 ease-in-out overflow-y-auto overscroll-contain ${isMenuOpen ? 'max-h-[calc(100svh-5rem)] border-t border-mirra-linea' : 'max-h-0 overflow-hidden'
+        className={`[@media(min-width:1160px)]:hidden bg-white transition-all duration-300 ease-in-out overflow-y-auto overscroll-contain ${isMenuOpen ? 'max-h-[calc(100svh-5rem)] border-t border-mirra-linea' : 'max-h-0 overflow-hidden'
           }`}
       >
         <div className="px-4 py-3 space-y-1">

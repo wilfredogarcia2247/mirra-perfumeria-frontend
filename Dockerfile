@@ -53,7 +53,7 @@ WORKDIR /app
 # Copiar build final y el servidor de la tienda (sin dependencias: solo Node)
 COPY --from=builder /app/dist ./dist
 COPY servidor-tienda.mjs ./
-COPY src/lib/paginasSeo.json src/lib/perfumesArabes.json ./src/lib/
+COPY src/lib/paginasSeo.json src/lib/perfumesArabes.json src/lib/perfumesNicho.json ./src/lib/
 
 # Puerto del contenedor (Dokploy apunta a 80)
 EXPOSE 80

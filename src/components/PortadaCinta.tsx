@@ -135,7 +135,7 @@ function Foto({ foto }: { foto: FotoCinta | null }) {
 interface PortadaCintaProps {
   products: Product[];
   selectedCategory: string;
-  // Textos propios (página de inspirados en árabes)
+  // Textos propios (páginas de inspirados en árabes y en nicho)
   titulo?: string;
   texto?: string;
 }
