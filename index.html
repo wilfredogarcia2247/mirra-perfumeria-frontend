@@ -79,7 +79,7 @@
   <link rel="icon" type="image/png" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <link rel="shortcut icon" href="/logo.png" />
-  <!-- Pantalla de entrada: logo de Mirra mientras carga la tienda (solo en la portada, una vez por visita) -->
+  <!-- Pantalla de entrada: logo de Mirra (en Navidad, el frasco que se llena) mientras carga la tienda (solo en la portada, una vez por visita) -->
   <link rel="preload" as="image" href="/isotipo.png" />
   <style>
     #mirra-entrada { position: fixed; inset: 0; z-index: 2147483647; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px;
@@ -100,6 +100,17 @@
     @keyframes me-dibuja { to { stroke-dashoffset: 0; } }
     @keyframes me-aparece { to { opacity: 1; transform: none; } }
     @media (min-width: 640px) { #mirra-entrada .marca { width: 220px; height: 220px; } #mirra-entrada .pct { font-size: 96px; right: 32px; bottom: 24px; } }
+    /* Navidad: el frasco se llena y la cinta le da la vuelta (--d = lo que dura; la pone el programa de abajo) */
+    #mirra-entrada.navidad .marca { display: none; }
+    #mirra-entrada.navidad.espera .marca { display: block; visibility: hidden; }
+    #mirra-entrada .frasco { display: block; height: min(338px, 54vh); width: auto; }
+    #mirra-entrada .feliz { font-family: 'Playfair Display', Georgia, serif; font-style: italic; font-size: 21px; color: #4c5d45; margin-top: -14px; opacity: 0; animation: me-aparece .9s .7s ease forwards; }
+    #mirra-entrada .cinta { fill: none; stroke: #b8973a; stroke-width: 6; stroke-dasharray: 1; stroke-dashoffset: 1; animation: me-dibuja linear forwards; }
+    #mirra-entrada .luz { transform-box: fill-box; transform-origin: center; animation: me-sale .35s ease-out backwards; }
+    #mirra-entrada .nivel { animation: me-llena var(--d) cubic-bezier(.4,0,.3,1) backwards; }
+    @keyframes me-sale { from { transform: scale(0); } }
+    @keyframes me-llena { from { transform: translateY(540px); } }
+    @media (min-width: 640px) { #mirra-entrada .frasco { height: min(460px, 56vh); } #mirra-entrada .feliz { font-size: 25px; } }
     @media (prefers-reduced-motion: reduce) { #mirra-entrada, #mirra-entrada * { animation: none !important; transition: none !important; opacity: 1 !important; stroke-dashoffset: 0 !important; } }
   </style>
 </head>
@@ -126,6 +137,7 @@
       document.documentElement.style.overflow = 'hidden';
       var pct = el.querySelector('.pct span'), inicio = Date.now(), lista = false, fin = 0, MIN = 1600;
       window.mirraEntradaLista = function () { lista = true; };
+      navidad();
       setTimeout(function () { lista = true; }, 8000);
       function paso() {
         var t = Date.now() - inicio, v = Math.round(90 * (1 - Math.pow(1 - Math.min(t / MIN, 1), 2)));
@@ -140,6 +152,73 @@
         }, 250);
       }
       requestAnimationFrame(paso);
+
+      // Navidad 2026: se quita sola el 7 de enero de 2027 (hora de Venezuela). No alarga la espera.
+      // Si las dos fotos del frasco no llegan en 0,7 s (internet lento), se queda el logo de siempre.
+      function navidad() {
+        if (inicio >= Date.UTC(2027, 0, 7, 4)) return;
+        var feliz = document.createElement('div');
+        feliz.className = 'feliz';
+        feliz.textContent = inicio >= Date.UTC(2027, 0, 1, 4) ? 'Feliz Año' : 'Feliz Navidad';
+        el.insertBefore(feliz, el.querySelector('.pct'));
+        el.classList.add('navidad', 'espera');
+        var fotos = ['/frascos/liquido-transparente-100.webp', '/frascos/liquido-ambar-100.webp'], faltan = 2, decidido = false;
+        function decidir(conFrasco) {
+          if (decidido) return;
+          decidido = true;
+          el.classList.remove('espera');
+          if (conFrasco) dibujar(fotos, Math.max(1.5, (2250 - (Date.now() - inicio)) / 1000));
+          else el.classList.remove('navidad');
+        }
+        fotos.forEach(function (src) {
+          var foto = new Image();
+          foto.onload = function () { if (!--faltan) decidir(true); };
+          foto.onerror = function () { decidir(false); };
+          foto.src = src;
+        });
+        setTimeout(function () { decidir(false); }, 700);
+      }
+
+      function dibujar(fotos, dura) {
+        var VUELTAS = 6, TRAMOS = VUELTAS * 2, sube = dura - .3, colores = ['#8e3038', '#4c5d45', '#b8973a'];
+        var detras = '', delante = '', estrella = '', i, k;
+        // Altura de la cinta en cada vuelta: pasa por delante de la etiqueta, por debajo y por encima del nombre Mirra
+        var ALTURAS = [[0, 992], [.25, 963], [1.25, 772], [2.25, 462], [3.25, 330], [4.25, 208], [5.25, 98], [6, 45]];
+        function altura(v) {
+          var n = 0, A = ALTURAS;
+          while (n < A.length - 2 && v > A[n + 1][0]) n++;
+          function pend(j) { var x = Math.max(j - 1, 0), z = Math.min(j + 1, A.length - 1); return (A[z][1] - A[x][1]) / (A[z][0] - A[x][0]); }
+          var h = A[n + 1][0] - A[n][0], s = (v - A[n][0]) / h, s2 = s * s, s3 = s2 * s;
+          return (2 * s3 - 3 * s2 + 1) * A[n][1] + (s3 - 2 * s2 + s) * h * pend(n) + (3 * s2 - 2 * s3) * A[n + 1][1] + (s3 - s2) * h * pend(n + 1);
+        }
+        // Punto de la cinta: t = 0 abajo, t = 1 arriba; frente = pasa por delante del frasco
+        function punto(t) {
+          var g = t * TRAMOS * Math.PI, y = altura(t * VUELTAS), ancho = 395 * Math.pow(Math.max(0, y - 45) / 947, .6); // igual de abierta a los dos lados
+          return { x: (464 + ancho * Math.cos(g)).toFixed(1), y: (y + ancho * .15 * Math.sin(g)).toFixed(1), frente: Math.sin(g) > 0 };
+        }
+        for (k = 0; k < TRAMOS; k++) {
+          var d = '';
+          for (i = 0; i <= 40; i++) { var p = punto(Math.min(k + i / 40, TRAMOS - .5) / TRAMOS); d += (i ? 'L' : 'M') + p.x + ' ' + p.y; }
+          // El último tramo termina en el medio, debajo de la estrella
+          var tramo = '<path class="cinta" pathLength="1" style="animation-duration:' + (sube / TRAMOS).toFixed(3) + 's;animation-delay:' + (k * sube / TRAMOS).toFixed(3) + 's" d="' + d + '"/>';
+          if (k % 2) detras += tramo; else delante += tramo;
+        }
+        for (i = 0; i < 30; i++) {
+          var t = 1 - Math.sqrt((i + .5) / 30) * .985, q = punto(t);
+          if (t > .95 || q.frente && Math.abs(q.x - 464) < 135 && q.y > 440 && q.y < 870) continue; // no tapar la etiqueta
+          var luz = '<circle class="luz" style="animation-delay:' + (t * sube).toFixed(2) + 's" cx="' + q.x + '" cy="' + q.y + '" r="' + (14 - 5 * t).toFixed(1) + '" fill="' + colores[i % 3] + '"/>';
+          if (q.frente) delante += luz; else detras += luz;
+        }
+        for (i = 0; i < 10; i++) { var r = i % 2 ? 17 : 42, a = i * Math.PI / 5; estrella += (i ? 'L' : 'M') + (464 + r * Math.sin(a)).toFixed(1) + ' ' + (34 - r * Math.cos(a)).toFixed(1); }
+        el.style.setProperty('--d', dura + 's');
+        el.insertAdjacentHTML('afterbegin', '<svg class="frasco" viewBox="40 -40 848 1095"><defs>' +
+          '<clipPath id="me-frasco"><path d="M358 178Q358 168 465 168Q572 168 572 178L567 368L556 382Q640 384 640 415V960Q640 998 464 998Q288 998 288 960V415Q288 384 374 382L363 368Z"/></clipPath>' +
+          '<clipPath id="me-nivel"><rect class="nivel" x="250" y="420" width="430" height="600"/></clipPath>' +
+          '<radialGradient id="me-sombra"><stop offset="0" stop-color="#8a6a2f" stop-opacity=".32"/><stop offset="1" stop-color="#8a6a2f" stop-opacity="0"/></radialGradient></defs>' +
+          '<ellipse cx="464" cy="990" rx="260" ry="34" fill="url(#me-sombra)"/>' + detras +
+          '<g clip-path="url(#me-frasco)"><image href="' + fotos[0] + '" width="928" height="1152"/><g clip-path="url(#me-nivel)"><image href="' + fotos[1] + '" width="928" height="1152"/></g></g>' +
+          delante + '<path class="luz" style="animation-delay:' + sube.toFixed(2) + 's" fill="#b8973a" stroke="#b8973a" stroke-width="6" stroke-linejoin="round" d="' + estrella + 'Z"/></svg>');
+      }
     })();
   </script>
   <div id="root"></div>
