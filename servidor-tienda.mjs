@@ -3,6 +3,7 @@
 //  - /perfume/<nombre>-<id>: la página ya trae escritos el nombre, "inspirado en", notas, tamaños,
 //    foto y disponibilidad (Google la lee sin tener que armar la tienda). Luego la tienda se carga
 //    normal con ese perfume abierto.
+//  - Portada, Hombre, Mujer e inspirados en árabes: la página ya trae escrita su lista de perfumes con enlaces.
 //  - /sitemap.xml: lista de todas las páginas y perfumes visibles.
 //  - Direcciones que no existen responden 404 (antes respondían "todo bien").
 //  - mirraperfumeria.com (sin www) pasa a www.mirraperfumeria.com.
@@ -31,7 +32,7 @@ const HOST_SIN_WWW = HOST_CANONICO.replace(/^www\./, ''); // mirraperfumeria.com
 const CATALOGO_URL = process.env.CATALOGO_URL || 'https://api.mirraperfumeria.com/api/productos/catalogo';
 
 // ---------- Páginas de la aplicación (copiadas de src/App.tsx) ----------
-const RUTAS_TIENDA = ['/', '/about', '/comunidad', '/set-toda-ocasion', '/rastreo', '/terminos', '/privacidad'];
+const RUTAS_TIENDA = ['/', '/perfumes-arabes', '/about', '/comunidad', '/set-toda-ocasion', '/rastreo', '/terminos', '/privacidad'];
 const PREFIJOS_TIENDA = ['/categoria/', '/perfume/', '/p/'];
 // Panel y login: existen, pero Google no debe guardarlas
 const RUTAS_PANEL = ['/login', '/influencer', '/dashboard', '/productos', '/proveedores', '/almacenes', '/formulas',
@@ -47,6 +48,16 @@ const PAGINAS_SEO = (() => {
   } catch (e) {
     console.error('[tienda] No se pudo leer src/lib/paginasSeo.json:', e.message);
     return {};
+  }
+})();
+
+// Casas árabes y textos de /perfumes-arabes (los mismos que usa src/lib/perfumesArabes.ts)
+const ARABES = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'src', 'lib', 'perfumesArabes.json'), 'utf8'));
+  } catch (e) {
+    console.error('[tienda] No se pudo leer src/lib/perfumesArabes.json:', e.message);
+    return { ruta: '/perfumes-arabes', titulo: 'Perfumes inspirados en árabes', texto: '', casas: [] };
   }
 })();
 
@@ -148,7 +159,86 @@ function datosPerfume(p) {
     url: `${SITIO}/perfume/${slugPerfume(p)}` };
 }
 
-function htmlPerfume(plantilla, p) {
+// ---------- Listas de perfumes y parecidos ----------
+const plano = (t) => ` ${String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+const esArabe = (p) => {
+  const texto = plano(`${p.ficha?.casa || ''} ${p.nombre}`);
+  return ARABES.casas.some((c) => texto.includes(` ${c} `));
+};
+const deCategoria = (slug) => (p) => (p.categorias || []).some((c) => slugCategoria(c?.nombre) === slug);
+
+// Parecidos disponibles: notas en común (1 punto), familias (2) y mismo público, como en la ficha de la tienda
+const notasDe = (p) => {
+  const n = p.ficha?.notas || {};
+  return new Set([...(n.salida || []), ...(n.corazon || []), ...(n.fondo || [])].map((x) => plano(x).trim()));
+};
+function parecidosDe(p, productos, max = 8) {
+  const mias = notasDe(p);
+  const familias = p.ficha?.familias || [];
+  const para = p.ficha?.para;
+  return productos
+    .filter((q) => q.id !== p.id && !q.agotado)
+    .map((q) => {
+      const suyo = q.ficha?.para;
+      if (para && suyo && para !== suyo && para !== 'unisex' && suyo !== 'unisex') return null;
+      let puntos = 0;
+      for (const n of notasDe(q)) if (mias.has(n)) puntos += 1;
+      for (const f of q.ficha?.familias || []) if (familias.includes(f)) puntos += 2;
+      return puntos > 0 ? { q, puntos } : null;
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.puntos - a.puntos)
+    .slice(0, max)
+    .map((x) => x.q);
+}
+
+const enlacesPerfumes = (productos) => productos.map((p) => {
+  const nombre = String(p.ficha?.nombre_mirra || '').trim() || nombreBonito(p.nombre);
+  const inspirado = String(p.ficha?.inspirado_en || '').trim();
+  return `<li><a href="/perfume/${slugPerfume(p)}">${escapar(nombre)}</a>${inspirado ? ` · Inspirado en ${escapar(inspirado)}` : ''}</li>`;
+}).join('\n');
+
+// Título, texto y lista de cada página que muestra perfumes
+const PAGINAS_LISTA = {
+  '/': { titulo: 'Perfumes inspirados en Maracaibo', texto: 'Fragancias inspiradas en las grandes casas, preparadas para ti en el tamaño que prefieras.', filtro: () => true },
+  '/categoria/hombre': { titulo: 'Perfumes para hombre', texto: 'Inspirados en las fragancias más buscadas para él, en el tamaño que prefieras.', filtro: deCategoria('hombre') },
+  '/categoria/mujer': { titulo: 'Perfumes para mujer', texto: 'Inspirados en las fragancias más buscadas para ella, en el tamaño que prefieras.', filtro: deCategoria('mujer') },
+  [ARABES.ruta]: { titulo: ARABES.titulo, texto: ARABES.texto, filtro: esArabe },
+};
+
+// Lo que se ve un instante mientras carga la tienda: el saludo ocupa la primera pantalla (en el mismo lugar
+// que la portada real) y la lista de perfumes queda debajo.
+function contenidoLista(ruta, productos) {
+  const { titulo, texto, filtro } = PAGINAS_LISTA[ruta];
+  const suyos = productos.filter(filtro).sort((a, b) => Number(Boolean(a.agotado)) - Number(Boolean(b.agotado)));
+  const menu = [['/', 'Todos'], ['/categoria/hombre', 'Para hombre'], ['/categoria/mujer', 'Para mujer'], [ARABES.ruta, ARABES.titulo],
+    ['/set-toda-ocasion', 'Set Toda Ocasión'], ['/comunidad', 'Reseñas y cómo llegar'], ['/about', 'Nosotros']];
+  return `
+<style>
+  .previa{font-family:Inter,system-ui,sans-serif;color:#6b5d52;background:#faf8f5;line-height:1.6}
+  .previa a{color:#2b2420;text-decoration:none}
+  .previa header{box-sizing:border-box;min-height:100vh;padding:370px 24px 40px;text-align:center}
+  .previa header p{margin:12px auto 0;max-width:340px;font-size:13.5px}
+  .previa h1{margin:8px 0 0;font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:30px;line-height:1.15;color:#2b2420}
+  .previa h2{font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:24px;color:#2b2420}
+  .previa small{font-size:10px;font-weight:600;letter-spacing:.26em;text-transform:uppercase;color:#8a6a2f}
+  .previa section{max-width:1100px;margin:0 auto;padding:24px}
+  .previa ul{list-style:none;margin:0;padding:0;font-size:14px}
+  .previa .lista{columns:260px}
+  .previa li{padding:4px 0;break-inside:avoid}
+  @media(min-width:1024px){.previa header{padding-top:240px}.previa h1{font-size:46px}}
+</style>
+<main class="previa">
+  <header><small>Mirra Perfumería · Maracaibo</small><h1>${escapar(titulo)}</h1><p>${escapar(texto)}</p><p>Delivery en Maracaibo y San Francisco, o retira en el C.C. Aviur.</p></header>
+  <section><nav><ul>${menu.filter(([r]) => r !== ruta).map(([r, t]) => `<li><a href="${r}">${escapar(t)}</a></li>`).join('')}</ul></nav>
+  <h2>${suyos.length} fragancias</h2>
+  <ul class="lista">
+${enlacesPerfumes(suyos)}
+  </ul></section>
+</main>`;
+}
+
+function htmlPerfume(plantilla, p, productos = []) {
   const d = datosPerfume(p);
   const precios = d.presentaciones.map((f) => f.precio);
   const disponibles = d.presentaciones.filter((f) => !f.agotada);
@@ -178,6 +268,7 @@ function htmlPerfume(plantilla, p) {
 
   const etapas = [['Salida', d.notas.salida], ['Corazón', d.notas.corazon], ['Fondo', d.notas.fondo]]
     .filter(([, xs]) => Array.isArray(xs) && xs.length);
+  const parecidos = parecidosDe(p, productos);
   // Lo que se ve un instante mientras carga la tienda (y lo que Google lee). Mismos colores de la tienda.
   const contenido = `
 <main style="max-width:480px;margin:0 auto;padding:24px 20px 40px;font-family:Inter,system-ui,sans-serif;color:#2b2420;background:#f5eee6;min-height:100vh;box-sizing:border-box">
@@ -190,6 +281,8 @@ function htmlPerfume(plantilla, p) {
   ${d.presentaciones.length ? `<p style="margin:0 0 12px">${d.presentaciones.map((f) => `${f.ml} ml · $${f.precio}${f.agotada ? ' (agotado)' : ''}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}
   <p style="margin:0 0 20px;font-weight:600">${d.agotado ? 'Agotado por el momento' : 'Disponible'}</p>
   <a href="/" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2b2420;color:#fff;text-decoration:none">Ver todos los perfumes</a>
+  ${parecidos.length ? `<h2 style="font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:20px;margin:32px 0 8px">Perfumes parecidos</h2>
+  <ul class="previa-parecidos" style="margin:0;padding-left:18px;line-height:1.9;font-size:14px">${enlacesPerfumes(parecidos)}</ul>` : ''}
 </main>`;
 
   return ponerEtiquetas(plantilla, {
@@ -226,6 +319,7 @@ async function sitemap() {
   const productos = (await obtenerCatalogo()) || [];
   const urls = [
     { loc: `${SITIO}/`, prioridad: '1.0' },
+    { loc: `${SITIO}${ARABES.ruta}`, prioridad: '0.9' },
     { loc: `${SITIO}/set-toda-ocasion`, prioridad: '0.6' },
     { loc: `${SITIO}/comunidad`, prioridad: '0.6' },
     { loc: `${SITIO}/about`, prioridad: '0.5' },
@@ -345,7 +439,7 @@ async function pagina(req, res, ruta) {
       res.writeHead(301, { location: `/perfume/${correcto}${q}`, 'cache-control': 'public, max-age=600' });
       return res.end();
     }
-    return html(200, htmlPerfume(plantilla, p));
+    return html(200, htmlPerfume(plantilla, p, productos));
   }
 
   if (ruta.startsWith('/categoria/')) {
@@ -362,10 +456,13 @@ async function pagina(req, res, ruta) {
   const limpia = ruta.length > 1 ? ruta.replace(/\/+$/, '') : ruta;
   const textos = PAGINAS_SEO[limpia];
   if (textos) {
+    // Portada, Hombre, Mujer y árabes: llegan con su lista de perfumes escrita (sin catálogo, la tienda se arma sola)
+    const productos = PAGINAS_LISTA[limpia] ? await obtenerCatalogo() : null;
+    const raiz = productos ? `<div id="root">${contenidoLista(limpia, productos)}</div>` : '<div id="root"></div>';
     return html(200, ponerEtiquetas(plantilla, {
       titulo: textos.titulo, descripcion: textos.descripcion, url: `${SITIO}${limpia === '/' ? '/' : limpia}`,
       imagen: `${SITIO}/logoColor.png`, tipo: 'website',
-    }));
+    }).replace('<div id="root"></div>', () => raiz));
   }
   return html(200, plantilla);
 }

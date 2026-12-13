@@ -1601,6 +1601,8 @@ async function apiFetch(endpoint: string, options: RequestInit = {}) {
           const isTiendaPublica = path === '/'
             || path.startsWith('/categoria/')
             || path.startsWith('/perfume/')
+            || path === '/perfumes-arabes'
+            || path === '/set-toda-ocasion'
             || path === '/about'
             || path === '/comunidad'
             || path === '/terminos'

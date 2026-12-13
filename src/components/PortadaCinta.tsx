@@ -135,13 +135,16 @@ function Foto({ foto }: { foto: FotoCinta | null }) {
 interface PortadaCintaProps {
   products: Product[];
   selectedCategory: string;
+  // Textos propios (página de inspirados en árabes)
+  titulo?: string;
+  texto?: string;
 }
 
 // Portada de la tienda (estilo nuevo, maquetas/tienda-nueva.html):
 // - PC: el mensaje a la izquierda y, a la derecha, 3 filas de perfumes que se deslizan
 //   (una hacia cada lado) con los bordes desvanecidos.
 // - Teléfono: 2 filas arriba y el mensaje debajo.
-export default function PortadaCinta({ products, selectedCategory }: PortadaCintaProps) {
+export default function PortadaCinta({ products, selectedCategory, titulo, texto }: PortadaCintaProps) {
   // Cada fila toma un grupo distinto de fotos, para que no se repitan una encima de otra
   const filas = useMemo(() => fotosDe(products), [products]);
 
@@ -174,10 +177,10 @@ export default function PortadaCinta({ products, selectedCategory }: PortadaCint
             {enCategoria ? categoria : 'Mirra Perfumería · Maracaibo'}
           </span>
           <h1 className="mt-2 font-bell-mt text-[30px] font-normal leading-[1.15] text-mirra-tinta sm:text-4xl lg:mt-3 lg:text-[46px]">
-            Tu perfume favorito,<br />a tu medida
+            {titulo ?? <>Tu perfume favorito,<br />a tu medida</>}
           </h1>
           <p className="mx-auto mt-3 max-w-[320px] text-[13.5px] leading-relaxed text-mirra-suave sm:max-w-md lg:mx-0 lg:mt-4 lg:max-w-[420px] lg:text-[15px]">
-            {enCategoria
+            {texto ? texto : enCategoria
               ? `Descubre nuestra selección exclusiva de ${selectedCategory.replace(/-/g, ' ')}.`
               : 'Fragancias inspiradas en las grandes casas, preparadas para ti en el tamaño que prefieras.'}
           </p>

@@ -13,6 +13,7 @@ export default function Footer() {
             <h4 className="font-bell-mt text-lg font-normal mb-4">Enlaces Rápidos</h4>
             <ul className="space-y-2">
               <li><a href="/" className="text-mirra-suave hover:text-mirra-tinta transition">Catálogo</a></li>
+              <li><a href="/perfumes-arabes" className="text-mirra-suave hover:text-mirra-tinta transition">Perfumes inspirados en árabes</a></li>
               <li><a href="/about" className="text-mirra-suave hover:text-mirra-tinta transition">Sobre Nosotros</a></li>
               <li><a href="/comunidad" className="text-mirra-suave hover:text-mirra-tinta transition">Comunidad y reseñas</a></li>
               <li><a href="/terminos" className="text-mirra-suave hover:text-mirra-tinta transition">Términos y condiciones</a></li>
