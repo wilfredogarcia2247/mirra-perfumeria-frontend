@@ -2,23 +2,25 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertCircle, ArrowLeftRight, Boxes, ChevronDown, Download, FlaskConical, PackageCheck, RotateCcw, Search, SlidersHorizontal, Truck, X,
+  AlertCircle, ArrowLeftRight, Boxes, ChevronDown, Download, FlaskConical, LockOpen, PackageCheck, RotateCcw, Search, SlidersHorizontal, Truck, X,
 } from 'lucide-react';
 import { Layout } from '@/components/Layout';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { EsenciaApartada, type Apartado } from '@/components/EsenciaApartada';
 import { getHistorialProducto, getHistorialProductos } from '@/integrations/api';
 
 // Operaciones → Movimientos (2026-12-05): cada entrada y salida de una esencia, un perfume terminado
 // u otra materia prima: cuándo, qué pasó, cuánto, cuánto quedó y quién. "Revisar" (ámbar) = ajustes
-// manuales. "Función quitada" = producción sin pedido (Producir desde Fórmulas, ya no existe).
+// manuales. "Apartado soltado" = un pedido dejó libre esencia sin usarla (el inventario no cambia).
+// "Función quitada" = producción sin pedido (Producir desde Fórmulas, ya no existe).
 
 interface ProductoH { id: number; nombre: string; nombre_mirra: string | null; clase: 'esencia' | 'perfume' | 'otro'; unidad: string; hay: number; movimientos: number }
 interface Mov {
   id: number; fecha: string; cantidad: number; quedo: number; almacen: string | null; usuario: string | null; motivo: string;
   tipo: string; titulo: string; detalle: string; pedido_id: number | null; ml: number | null; revisar: boolean; antiguo: boolean;
 }
-interface Historial { producto: Omit<ProductoH, 'movimientos'>; inicial: number; movimientos: Mov[] }
+interface Historial { apartado?: Apartado | null; producto: Omit<ProductoH, 'movimientos'>; inicial: number; movimientos: Mov[] }
 
 type Periodo = 'mes' | 'pasado' | '3m' | 'todo';
 const PERIODOS: { id: Periodo; label: string }[] = [
@@ -34,6 +36,7 @@ const TIPOS: { id: string; label: string }[] = [
   { id: 'cancelacion', label: 'Cancelaciones' },
   { id: 'activacion', label: 'Activaciones' },
   { id: 'ajuste', label: 'Ajustes' },
+  { id: 'soltado', label: 'Apartado soltado' },
   { id: 'antiguo', label: 'Sin pedido (antiguo)' },
   { id: 'otro', label: 'Otros' },
 ];
@@ -82,8 +85,15 @@ function Icono({ tipo }: { tipo: string }) {
   if (tipo === 'entrega') return <Truck className={c} />;
   if (tipo === 'cancelacion') return <RotateCcw className={c} />;
   if (tipo === 'activacion') return <PackageCheck className={c} />;
+  if (tipo === 'soltado') return <LockOpen className={c} />;
   if (tipo === 'ajuste') return <SlidersHorizontal className={c} />;
   return <ArrowLeftRight className={c} />;
+}
+
+// Cantidad del movimiento; lo soltado no mueve el inventario
+function Cantidad({ m, u }: { m: Mov; u: string }) {
+  if (m.tipo === 'soltado') return <span className="text-[12.5px] font-medium text-muted-foreground">sin cambio</span>;
+  return <>{conSigno(m.cantidad, u)}</>;
 }
 
 function Etiquetas({ m }: { m: Mov }) {
@@ -262,7 +272,7 @@ export default function Movimientos() {
   // Puntos del gráfico: lo que había al empezar, cada movimiento y hoy
   const puntos = useMemo(() => {
     if (!h) return [];
-    const cron = [...h.movimientos].reverse();
+    const cron = h.movimientos.filter((m) => m.tipo !== 'soltado').reverse();
     const inicio = desde ? new Date(`${desde}T00:00:00`).getTime() : (cron[0] ? new Date(cron[0].fecha).getTime() - 3600_000 : Date.now() - 86400_000);
     const fin = hasta ? Math.min(new Date(`${hasta}T23:59:59`).getTime(), Date.now()) : Date.now();
     // Nunca empezar después del primer movimiento (la línea se saldría del gráfico)
@@ -281,7 +291,8 @@ export default function Movimientos() {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('Movimientos');
     ws.addRow([`Movimientos · ${prod.nombre} · ${PERIODOS.find((p) => p.id === periodo)?.label}`]).font = { bold: true };
-    ws.addRow([`Hay ahora: ${conUnidad(prod.hay, u)}`]);
+    const ap = h?.apartado;
+    ws.addRow([ap ? `En el sistema: ${conUnidad(ap.hay, u)} · Apartado: ${conUnidad(ap.apartado, u)} · Libre: ${conUnidad(ap.libre, u)}` : `Hay ahora: ${conUnidad(prod.hay, u)}`]);
     ws.addRow([]);
     ws.addRow(['Fecha', 'Hora', 'Qué pasó', 'Detalle', 'Pedido', 'Cantidad', 'Quedó', 'Quién', 'Almacén', 'Texto guardado']).font = { bold: true };
     for (const m of filtrados) {
@@ -380,12 +391,13 @@ export default function Movimientos() {
             </div>
 
             {/* Cifras */}
-            <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
-              <Card><CardContent className="p-4">
+            {h.apartado && <EsenciaApartada datos={h.apartado} />}
+            <div className={`grid gap-2.5 ${h.apartado ? 'grid-cols-3 [&_.p-4]:p-3 md:[&_.p-4]:p-4' : 'grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1fr]'}`}>
+              {!h.apartado && <Card><CardContent className="p-4">
                 <p className="text-[11.5px] font-medium text-muted-foreground">Hay ahora</p>
                 <p className="mt-0.5 font-bell-mt text-[26px] leading-tight">{fmtN(prod.hay)}{u && <small className="ml-1 font-sans text-[13px] text-muted-foreground">{u}</small>}</p>
                 <p className="text-xs text-muted-foreground">{prod.clase === 'perfume' ? 'perfumes preparados en el almacén' : 'en todos los almacenes'}</p>
-              </CardContent></Card>
+              </CardContent></Card>}
               <Card><CardContent className="p-4">
                 <p className="text-[11.5px] font-medium text-muted-foreground">Entró</p>
                 <p className="mt-0.5 font-bell-mt text-[26px] leading-tight">{fmtN(entro)}{u && <small className="ml-1 font-sans text-[13px] text-muted-foreground">{u}</small>}</p>
@@ -423,7 +435,7 @@ export default function Movimientos() {
                     </thead>
                     <tbody>
                       {visibles.map((m) => (
-                        <tr key={m.id} className={`border-b border-[#f0e9de] last:border-0 ${m.revisar ? 'bg-[#fffaf0]' : ''} ${m.antiguo ? 'text-[#7d7266]' : ''}`}>
+                        <tr key={m.id} className={`border-b border-[#f0e9de] last:border-0 ${m.revisar ? 'bg-[#fffaf0]' : m.tipo === 'soltado' ? 'bg-[#fbf7f0]' : ''} ${m.antiguo ? 'text-[#7d7266]' : ''}`}>
                           <td className="whitespace-nowrap px-3.5 py-2.5">{fechaCorta(m.fecha)}<br /><span className="text-xs text-muted-foreground">{hora(m.fecha)}</span></td>
                           <td className="px-3.5 py-2.5">
                             <div className="flex items-center gap-2.5">
@@ -434,7 +446,7 @@ export default function Movimientos() {
                               </div>
                             </div>
                           </td>
-                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums">{conSigno(m.cantidad, u)}</td>
+                          <td className="whitespace-nowrap px-3.5 py-2.5 text-right font-semibold tabular-nums"><Cantidad m={m} u={u} /></td>
                           <td className="whitespace-nowrap px-3.5 py-2.5 text-right tabular-nums text-muted-foreground">{conUnidad(m.quedo, u)}</td>
                           <td className="px-3.5 py-2.5"><Quien u={m.usuario} /></td>
                         </tr>
@@ -453,12 +465,12 @@ export default function Movimientos() {
                     <div key={g.dia}>
                       <p className="mx-1 mb-2 mt-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#a8874a]">{nombreDia(g.movs[0].fecha)}</p>
                       {g.movs.map((m) => (
-                        <div key={m.id} className={`mb-2 flex gap-2.5 rounded-2xl border p-3 ${m.revisar ? 'border-[#ead7ae] bg-[#fdf9f0]' : 'border-border bg-card'} ${m.antiguo ? 'text-[#7d7266]' : ''}`}>
+                        <div key={m.id} className={`mb-2 flex gap-2.5 rounded-2xl border p-3 ${m.revisar ? 'border-[#ead7ae] bg-[#fdf9f0]' : m.tipo === 'soltado' ? 'border-border bg-[#fbf7f0]' : 'border-border bg-card'} ${m.antiguo ? 'text-[#7d7266]' : ''}`}>
                           <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] bg-[#f1eadf]"><Icono tipo={m.tipo} /></span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-baseline justify-between gap-2">
                               <p className="min-w-0 text-[13.5px] font-semibold">{m.titulo}<Etiquetas m={m} /></p>
-                              <p className="shrink-0 font-semibold tabular-nums">{conSigno(m.cantidad, u)}</p>
+                              <p className="shrink-0 font-semibold tabular-nums"><Cantidad m={m} u={u} /></p>
                             </div>
                             <p className="text-xs text-muted-foreground"><Detalle m={m} /></p>
                             <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -483,6 +495,7 @@ export default function Movimientos() {
 
             <p className="text-xs text-muted-foreground">
               "Quedó" se calcula hacia atrás desde lo que hay hoy. Antes del 4 de diciembre de 2026 el sistema no guardaba quién hizo cada movimiento: esos salen como "sin dato". "Producción sin pedido" solo aparece en el historial viejo: esa función se quitó el 5 de diciembre de 2026.
+              {h.apartado && ' "Apartado" es la esencia de los pedidos pendientes que aún no se producen: sigue en el almacén, pero la tienda ya no la vende.'}
             </p>
           </>
         )}

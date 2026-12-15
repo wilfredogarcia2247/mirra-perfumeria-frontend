@@ -723,8 +723,13 @@ export async function getPagos() {
 
 // Finanzas → Pagos: pagos de un período (días AAAA-MM-DD en hora de Venezuela), opcionalmente de un banco
 // Cashea (2026-12-12): pago con Cashea en un pedido y "Por cobrar a Cashea" en Finanzas → Pagos
-export async function registrarPagoCashea(pedidoId: number, datos: any) {
-  return apiFetch(`/pedidos-venta/${pedidoId}/pago-cashea`, { method: 'POST', body: JSON.stringify(datos) });
+// Un solo envío, como el pago normal: el servidor produce, guarda los dos pagos y completa el pedido
+// (si recargan la página a mitad, él sigue hasta terminar).
+export async function pagarPedidoConCashea(pedidoId: number, almacen_venta_id: number, datos: any) {
+  return apiFetch(`/pedidos-venta/${pedidoId}/completar-con-cashea`, {
+    method: 'POST',
+    body: JSON.stringify({ almacen_venta_id, cashea: datos }),
+  });
 }
 export async function getCasheaPorCobrar() {
   return apiFetch('/pagos/cashea');

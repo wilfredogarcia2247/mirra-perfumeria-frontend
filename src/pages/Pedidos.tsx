@@ -2470,9 +2470,11 @@ export default function Pedidos() {
           {/* En teléfonos (menos de 640 px) todo el detalle se desliza junto y solo los botones quedan fijos abajo;
               antes los datos de arriba y los botones tapaban los productos. Desde sm (PC) queda como siempre.
               Tablet (tablet:): igual que el teléfono (y el teléfono acostado, bajo:); con datos y botones fijos a los productos les quedaba muy poco espacio.
+              Tablet: el ancho va fijo también acostada (tableth:w); con ancho automático se encogía al abrir Registrar pago.
+              En Registrar pago la entrega y el cupón se esconden (tablet:hidden) para dejarle el espacio al pago.
               PC grande (desde 1280 px): la ventana usa casi todo el ancho, hasta 1440 px (pedido del dueño).
               PC y tablet: la altura es la del contenido (con pocos productos queda más baja), con el mismo tope de antes. */}
-          <DialogContent className={`max-w-6xl xl:max-w-[1440px] h-[100dvh] sm:h-auto sm:max-h-[90vh] xl:max-h-[94vh] tablet:h-auto tablet:max-h-[96dvh] w-full sm:w-auto xl:w-[calc(100vw-64px)] tabletv:w-[calc(100vw-24px)] flex flex-col p-0 gap-0 bg-[#fcfbfa] shadow-2xl overflow-y-auto overscroll-contain sm:overflow-hidden tablet:overflow-y-auto bajo:overflow-y-auto rounded-none sm:rounded-2xl transition-all duration-200`}>
+          <DialogContent className={`max-w-6xl xl:max-w-[1440px] h-[100dvh] sm:h-auto sm:max-h-[90vh] xl:max-h-[94vh] tablet:h-auto tablet:max-h-[96dvh] w-full sm:w-auto xl:w-[calc(100vw-64px)] tabletv:w-[calc(100vw-24px)] tableth:w-[calc(100vw-64px)] flex flex-col p-0 gap-0 bg-[#fcfbfa] shadow-2xl overflow-y-auto overscroll-contain sm:overflow-hidden tablet:overflow-y-auto bajo:overflow-y-auto rounded-none sm:rounded-2xl transition-all duration-200`}>
             <DialogHeader className="p-5 text-left tableth:px-5 tableth:py-3 border-b border-border shrink-0 bg-card z-10 space-y-2 tableth:space-y-1.5">
               <DialogTitle className="font-bell-mt text-[26px] font-normal tracking-normal text-foreground flex items-center gap-2.5">
                 <span>Pedido #{selectedPedido?.id ?? ''}</span>
@@ -2504,7 +2506,7 @@ export default function Pedidos() {
                   <span>Cargando...</span>
                 )}
               </DialogDescription>
-              <div className={`grid grid-cols-1 items-start gap-2 ${selectedPedido?.tipo_entrega ? 'lg:grid-cols-[minmax(0,1fr)_400px]' : ''}`}>
+              <div className={`grid grid-cols-1 items-start gap-2 ${showPaymentInline ? 'tablet:hidden' : ''} ${selectedPedido?.tipo_entrega ? 'lg:grid-cols-[minmax(0,1fr)_400px]' : ''}`}>
               {selectedPedido && !selectedPedido.tipo_entrega && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-dashed px-3 py-2 text-sm text-muted-foreground">
                   <span>Este pedido no tiene método de entrega.</span>
@@ -3337,7 +3339,7 @@ export default function Pedidos() {
 
             {/* Formulario de registro de pago embebido en el detalle del pedido (se muestra dentro del dialog) */}
             {selectedPedido && showPaymentInline && (
-              <div className="flex-none sm:flex-1 sm:min-h-0 p-0 sm:overflow-y-auto bajo:flex-none bajo:overflow-visible">
+              <div className="flex-none sm:flex-1 sm:min-h-0 p-0 sm:overflow-y-auto tablet:flex-none tablet:overflow-visible bajo:flex-none bajo:overflow-visible">
                 <PaymentByBank
                   embedded={true}
                   pedidoId={selectedPedido?.id ?? 0}
@@ -3349,8 +3351,8 @@ export default function Pedidos() {
                   }}
                   onSuccess={async (data: any) => {
                     const currentId = selectedPedido?.id;
-                    // Asegurar que actualizamos pagosMap para que el listado muestre 'Pagado'
-                    try { await refreshPagosMap(); } catch (e) { console.debug(e); }
+                    // Para que el listado muestre 'Pagado'. Sin esperar: la ventana se cierra ya.
+                    void refreshPagosMap();
                     toast.success('Pedido completado y pago registrado');
                     setSelectedPedido((s: any) => {
                       if (!s || s.id !== currentId) return s;

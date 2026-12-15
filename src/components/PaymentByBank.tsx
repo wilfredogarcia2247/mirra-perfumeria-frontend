@@ -4,8 +4,8 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { mensajeConDetalles } from '@/lib/utils';
 import CasheaPago, { DatosCashea } from './CasheaPago';
-import { registrarPagoCashea } from '../integrations/api';
-import { getBancos, getFormasPago, completarPedidoVenta, completarPedidoAtomico, createPago, getPedidoVenta, getTasaBySimbolo, getTasasCambio, apiFetch, getOrdenProduccionDetailed, completarOrdenProduccion, getAlmacenes, getPagosByPedido } from '../integrations/api';
+import { pagarPedidoConCashea } from '../integrations/api';
+import { getBancos, getFormasPago, completarPedidoVenta, completarPedidoAtomico, createPago, getPedidoVenta, getTasaBySimbolo, getTasasCambio, apiFetch, completarOrdenProduccion, getAlmacenes, getPagosByPedido } from '../integrations/api';
 // helpers
 const normalizeSymbol = (s: any) => s ? String(s).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
 
@@ -316,7 +316,8 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         const results = await Promise.all(linesToCheck.map(async (it) => {
           const orderId = Number(it?.orden_id ?? it?.orden_produccion_id ?? it?.ordenes_produccion_id ?? it?.produccion_id ?? it?.produccionId ?? 0) || 0;
           try {
-            const od = await getOrdenProduccionDetailed(orderId);
+            // Solo esa orden (nunca la lista completa de órdenes)
+            const od: any = await apiFetch(`/ordenes-produccion/${orderId}`);
             const ordObj = od?.orden ?? od ?? {};
             const estadoRaw = String(ordObj?.estado ?? ordObj?.status ?? ordObj?.estado_nombre ?? '').toLowerCase();
             const completedFlag = Boolean(ordObj?.completada === true || ordObj?.finalizada === true || ordObj?.cerrada === true || ordObj?.completed === true || ordObj?.finished === true);
@@ -1520,8 +1521,8 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
             }
           }
 
-          // Verificar asociación del pago de forma más robusta
-          try {
+          // Verificar asociación del pago, solo si el servidor no lo confirmó ya en su respuesta
+          if (!data?.pago && !data?.result?.pago) try {
             const fresh = await getPedidoVenta(pedidoId);
             console.log('🔍 PEDIDO FRESH (después de completar):', JSON.stringify(fresh, null, 2));
             // Buscar pagos en múltiples posibles campos
@@ -1720,30 +1721,29 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
   // La cuenta "Cashea" (lo que financia Cashea) no se elige a mano: solo desde la opción Cashea
   const bancosVisibles = bancos.filter((b) => String(b.nombre || '').trim().toLowerCase() !== 'cashea');
   const pagadoAntes = payments.filter((p) => p.existing).reduce((s, p) => s + deriveEquivalencia(p), 0);
+  // Almacén donde entra el perfume preparado (el primero que no es de materia prima)
+  const almacenDeVenta = async (): Promise<number | null> => {
+    const ares: any = await getAlmacenes();
+    const list = Array.isArray(ares) ? ares : (ares?.data || []);
+    const venta = (list || []).find((a: any) => a && a.es_materia_prima !== true && !String(a.tipo || '').toLowerCase().includes('materia'));
+    return venta?.id ? Number(venta.id) : null;
+  };
+
   const pagarConCashea = async (datos: DatosCashea) => {
     if (loading) return;
     setLoading(true);
     setErrors(null);
-    let pagosGuardados = false;
     try {
-      // Igual que los otros pagos: crear las órdenes que falten y terminar las pendientes ("Creada" no es
-      // terminada). Siempre con el pedido recién traído, para no crear dos veces la misma orden al reintentar.
-      await createMissingOrdersForPedido(pedidoId, await getPedidoVenta(pedidoId));
-      await tryAutoCompleteOrdersForPedido(pedidoId);
-      if (await pedidoHasPendingProduction(pedidoId, await getPedidoVenta(pedidoId))) {
-        toast.error(avisoPendientes(), { duration: 10000 }); setErrors(avisoPendientes());
-        return;
-      }
-      await registrarPagoCashea(pedidoId, datos);
-      pagosGuardados = true;
-      const data = await completarPedidoVenta(pedidoId);
-      exito(data);
+      const almacenId = await almacenDeVenta();
+      if (!almacenId) throw new Error('No se pudo determinar el almacén de venta');
+      // Un solo envío: el servidor termina las órdenes de este pedido, guarda los dos pagos y lo completa
+      const r: any = await pagarPedidoConCashea(pedidoId, almacenId, datos);
+      exito(r?.result ?? r);
       toast.success('Pago con Cashea registrado y pedido completado');
       if (onClose) onClose();
     } catch (e: any) {
       console.error('Error registrando pago con Cashea', e);
-      const msj = textoError(e);
-      const texto = pagosGuardados ? `Los dos pagos quedaron registrados, pero no se pudo completar el pedido: ${msj}` : msj;
+      const texto = textoError(e);
       setErrors(texto);
       try { toast.error(texto, { duration: 12000 }); } catch { /* noop */ }
     } finally {
