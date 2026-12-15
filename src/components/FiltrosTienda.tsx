@@ -51,6 +51,7 @@ export default function FiltrosTienda({
   total,
   alVerResultados,
   alAbrirCerrar,
+  cargando = false,
   children,
 }: {
   base: Product[]; // perfumes ya filtrados por búsqueda y Hombre/Mujer (para contar cada opción)
@@ -58,6 +59,7 @@ export default function FiltrosTienda({
   alCambiar: (s: SeleccionFiltros) => void;
   total: number;
   alVerResultados: () => void;
+  cargando?: boolean;
   alAbrirCerrar?: (abierto: boolean) => void; // para que el aviso del set espere
   children: React.ReactNode;
 }) {
@@ -126,7 +128,8 @@ export default function FiltrosTienda({
     </>
   );
 
-  if (familias.length === 0 && momentos.length === 0) return <>{children}</>;
+  // Mientras llegan los perfumes el botón se ve apagado en su lugar (la página no salta al llegar)
+  if (!cargando && familias.length === 0 && momentos.length === 0) return <>{children}</>;
 
   return (
     <div ref={cajaRef} className="relative">
@@ -134,6 +137,7 @@ export default function FiltrosTienda({
         <button
           type="button"
           onClick={() => setAbierto((a) => !a)}
+          disabled={cargando}
           aria-expanded={abierto}
           className={`inline-flex items-center gap-2 rounded-full border bg-white px-4 py-2 text-sm font-semibold text-mirra-tinta transition ${elegidos || abierto ? 'border-[#1c1917]' : 'border-mirra-linea hover:border-[#d6cfc5]'}`}
         >
@@ -143,7 +147,7 @@ export default function FiltrosTienda({
             <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#1c1917] px-1.5 text-[11.5px] text-white">{elegidos}</span>
           )}
         </button>
-        <span className="text-[13px] text-[#78716c]">{total} {total === 1 ? 'perfume' : 'perfumes'}</span>
+        {!cargando && <span className="text-[13px] text-[#78716c]">{total} {total === 1 ? 'perfume' : 'perfumes'}</span>}
       </div>
 
       {esPC && abierto && (

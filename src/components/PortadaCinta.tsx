@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Product } from '@/lib/types';
 import { fichaDe } from '@/lib/fichaTienda';
 import { bajarAlCatalogo } from '@/lib/catalog';
@@ -144,7 +144,7 @@ interface PortadaCintaProps {
 // - PC: el mensaje a la izquierda y, a la derecha, 3 filas de perfumes que se deslizan
 //   (una hacia cada lado) con los bordes desvanecidos.
 // - Teléfono: 2 filas arriba y el mensaje debajo.
-export default function PortadaCinta({ products, selectedCategory, titulo, texto }: PortadaCintaProps) {
+function PortadaCinta({ products, selectedCategory, titulo, texto }: PortadaCintaProps) {
   // Cada fila toma un grupo distinto de fotos, para que no se repitan una encima de otra
   const filas = useMemo(() => fotosDe(products), [products]);
 
@@ -199,3 +199,6 @@ export default function PortadaCinta({ products, selectedCategory, titulo, texto
     </section>
   );
 }
+
+// memo: 60 fotos en movimiento; solo se rehace si cambian los perfumes o el texto
+export default memo(PortadaCinta);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useEffect, useRef, useState } from 'react';
 import { Product } from '@/lib/types';
 import { getPrecioMostrar } from '@/lib/utils';
 import { formatPrecio, prefiereMenosMovimiento, Tasa } from '@/lib/catalog';
@@ -27,7 +27,7 @@ function FavoritoTarjeta({ productId, escondido }: { productId: number; escondid
   );
 }
 
-export default function CatalogProductCard({ product, tasa, index, onOpen, recomendado = false }: Props) {
+function CatalogProductCard({ product, tasa, index, onOpen, recomendado = false }: Props) {
   const ref = useRef<HTMLElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const [visible, setVisible] = useState(false);
@@ -145,3 +145,6 @@ export default function CatalogProductCard({ product, tasa, index, onOpen, recom
     </article>
   );
 }
+
+// memo: no se rehace si la página cambia por otra cosa (abrir el carrito, un corazón, escribir...)
+export default memo(CatalogProductCard);

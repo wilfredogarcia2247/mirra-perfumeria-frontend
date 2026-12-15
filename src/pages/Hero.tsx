@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Header from '@/components/Header';
 import CatalogProductCard from '@/components/CatalogProductCard';
@@ -7,7 +7,7 @@ import FotoProducto from '@/components/FotoProducto';
 import { mlDeNombre, nombreTienda } from '@/lib/fichaTienda';
 import { volarAlCarrito, bajarAlCatalogo, presentationLabel } from '@/lib/catalog';
 import { agruparPorSet, etiquetasParaEnviar, NOMBRE_SET } from '@/lib/setsPedido';
-import { getCatalogoPaginated, getCachedTasaActiva, createPedidoVentaPublic, lookupClienteByCedula, validarCuponPublic, getDescuentoMayorPublic, type ConfigDescuentoMayor } from '@/integrations/api';
+import { getCatalogoTienda, getCachedTasaActiva, createPedidoVentaPublic, lookupClienteByCedula, validarCuponPublic, getDescuentoMayorPublic, type ConfigDescuentoMayor } from '@/integrations/api';
 import { calcularDescuentoMayor, elegirDescuento, mlDe } from '@/lib/descuentoMayor';
 import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 import { BarraDescuentoMayor, SugerenciasDescuentoMayor } from '@/components/CarritoMayor';
@@ -56,14 +56,15 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
   const [products, setProducts] = useState<Product[]>([]);
   const [page, setPage] = useState(1);
   const [perPage] = useState(12);
-  const [loading, setLoading] = useState(false);
+  // Empieza cargando: así el espacio de cada sección está reservado desde el primer momento
+  const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState<number | null>(null);
   const { categorySlug, perfumeSlug } = useParams();
   const selectedCategory = coleccion || categorySlug || 'all';
   // Páginas de inspirados en árabes o en nicho
   const enColeccion = coleccion ? COLECCIONES[coleccion] : undefined;
   const enFavoritos = selectedCategory === SLUG_FAVORITOS;
-  const favoritos = useFavoritos();
+  const favoritos = useFavoritos(true);
   const [search, setSearch] = useState<string>('');
   const [searchParams, setSearchParams] = useSearchParams();
   const paramFamilia = searchParams.get('familia');
@@ -282,12 +283,14 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
   };
 
   // The API returns the catalog in random order; client-side pagination keeps that order stable.
-  useEffect(() => {
+  // useLayoutEffect (este y el de la página): la lista queda calculada antes de pintar; si no, al llegar
+  // los perfumes se veía un instante sin ninguno y la página saltaba.
+  useLayoutEffect(() => {
     let mounted = true;
     setLoading(true);
     const load = async () => {
       try {
-        const res = await getCatalogoPaginated({});
+        const res = await getCatalogoTienda();
         // getCatalogoPaginated normaliza a { items, meta }
         const items = Array.isArray(res) ? res : (res?.items ?? res?.data ?? []);
 
@@ -373,7 +376,7 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enFavoritos, loading]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!fullProducts) return;
     const totalPages = Math.max(1, Math.ceil(fullProducts.length / perPage));
     const activePage = Math.min(page, totalPages);
@@ -471,6 +474,12 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
       if (window.scrollY > destino + 1) window.scrollTo({ top: Math.max(0, destino), behavior: 'smooth' });
     }, 60);
   }
+
+  // Siempre las mismas funciones para las tarjetas: no se rehacen al abrir el carrito o escribir
+  const abrirFicha = useCallback((product: Product, foto: HTMLImageElement | null) => setSheetProduct({ product, foto }), []);
+  const agregarRef = useRef(handleAddFromSheet);
+  agregarRef.current = handleAddFromSheet;
+  const agregarDesdeBanda = useCallback((item: Product, foto: HTMLImageElement | null) => agregarRef.current(item, foto), []);
 
   // Agregar desde la ventana: la foto vuela al carrito y luego se suma
   function handleAddFromSheet(item: Product, foto: HTMLImageElement | null) {
@@ -613,13 +622,14 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
         texto={enColeccion?.texto}
       />
 
-      {!loading && !enColeccion && catalogProducts.length > 0 && (
+      {/* Mientras cargan los perfumes se reserva el mismo espacio: la página no salta al llegar */}
+      {!enColeccion && (loading || catalogProducts.length > 0) && (
         <div className="relative z-10">
-          <FeaturedShowcase products={catalogProducts} onAddToCart={handleAddFromSheet} />
+          <FeaturedShowcase products={catalogProducts} onAddToCart={agregarDesdeBanda} cargando={loading} />
         </div>
       )}
 
-      {!loading && !enColeccion && conSet && <FranjaSetTodaOcasion productos={catalogProducts} />}
+      {!enColeccion && (loading || conSet) && <FranjaSetTodaOcasion productos={catalogProducts} cargando={loading} />}
 
       <div id="catalog" className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 relative z-10">
         <div className="text-center mb-8 sm:mb-12 px-2">
@@ -656,10 +666,13 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
             total={total ?? 0}
             alVerResultados={subirALaLista}
             alAbrirCerrar={setFiltrosAbiertos}
+            cargando={loading}
           >
-          {filtrosRapidos.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Filtrar perfumes">
-              {filtrosRapidos.map((f) => {
+          {(loading || filtrosRapidos.length > 0) && (
+            // Siempre la misma fila: mientras cargan los perfumes muestra los botones vacíos, con el mismo alto
+            <div className="flex min-h-[38px] gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Filtrar perfumes" aria-busy={loading}>
+              {loading && ['w-36', 'w-20', 'w-24', 'w-20'].map((w, i) => <span key={i} className={`h-[38px] shrink-0 rounded-full bg-mirra-crema ${w}`} aria-hidden="true" />)}
+              {!loading && filtrosRapidos.map((f) => {
                 if (f.set) {
                   return (
                     <button
@@ -692,7 +705,8 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center h-64"><Loader2 className="w-10 h-10 sm:w-12 sm:h-12 text-mirra-oro animate-spin" /></div>
+          // Alto de una pantalla: el pie de página no se ve saltar cuando aparece la lista
+          <div className="flex h-64 min-h-screen items-start justify-center pt-24"><Loader2 className="w-10 h-10 sm:w-12 sm:h-12 text-mirra-oro animate-spin" /></div>
         ) : enFavoritos && products.length === 0 ? (
           <div ref={listaRef} className="mx-auto max-w-sm px-4 py-12 text-center text-[13px] leading-relaxed text-mirra-suave sm:text-sm">
             <Heart className="mx-auto mb-2 h-8 w-8 text-mirra-oro" strokeWidth={1.4} />
@@ -717,7 +731,7 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
                 product={p}
                 tasa={tasaPublic}
                 index={i}
-                onOpen={(product, foto) => setSheetProduct({ product, foto })}
+                onOpen={abrirFicha}
               />
             ))}
           </div>

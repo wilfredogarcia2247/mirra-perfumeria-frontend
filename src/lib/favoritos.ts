@@ -1,8 +1,8 @@
 // Favoritos de la tienda (maqueta aprobada: maquetas/favoritos.html).
 // Se guardan solo en este teléfono/navegador (localStorage), sin cuenta ni datos del cliente.
 // Si cambia de teléfono o borra el navegador, la lista se pierde.
-import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { startTransition, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 
 const CLAVE = 'mirra_favoritos';
@@ -31,25 +31,40 @@ function guardar(lista: number[]) {
   window.dispatchEvent(new Event(EVENTO));
 }
 
-// Lista de favoritos que se actualiza sola (también si se cambia en otra pestaña del navegador)
-export function useFavoritos(): Set<number> {
+// Avisa cuando cambia la lista (también si se cambia en otra pestaña del navegador)
+function alCambiarFavoritos(refrescar: () => void) {
+  const otraPestana = (e: StorageEvent) => { if (e.key === CLAVE) refrescar(); };
+  window.addEventListener(EVENTO, refrescar);
+  window.addEventListener('storage', otraPestana);
+  return () => { window.removeEventListener(EVENTO, refrescar); window.removeEventListener('storage', otraPestana); };
+}
+
+// Lista de favoritos que se actualiza sola. sinPrisa (la lista de la tienda): primero se pinta el
+// corazón que tocó el cliente y después se actualiza el resto de la página.
+export function useFavoritos(sinPrisa = false): Set<number> {
   const [favs, setFavs] = useState(() => new Set(leerFavoritos()));
-  useEffect(() => {
-    const refrescar = () => setFavs(new Set(leerFavoritos()));
-    const otraPestana = (e: StorageEvent) => { if (e.key === CLAVE) refrescar(); };
-    window.addEventListener(EVENTO, refrescar);
-    window.addEventListener('storage', otraPestana);
-    return () => { window.removeEventListener(EVENTO, refrescar); window.removeEventListener('storage', otraPestana); };
-  }, []);
+  useEffect(() => alCambiarFavoritos(() => {
+    const nuevos = new Set(leerFavoritos());
+    if (sinPrisa) startTransition(() => setFavs(nuevos)); else setFavs(nuevos);
+  }), [sinPrisa]);
   return favs;
+}
+
+// Solo si este perfume es favorito: al tocar un corazón no se rehacen los de las demás tarjetas
+function useEsFavorito(id: number): boolean {
+  const [es, setEs] = useState(() => leerFavoritos().includes(id));
+  useEffect(() => {
+    const refrescar = () => setEs(leerFavoritos().includes(id));
+    refrescar();
+    return alCambiarFavoritos(refrescar);
+  }, [id]);
+  return es;
 }
 
 // Corazón de un perfume: si es favorito y cómo marcarlo/desmarcarlo (con aviso abajo y "Ver")
 export function useFavorito(id: number) {
-  const favs = useFavoritos();
+  const es = useEsFavorito(id);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const es = favs.has(id);
   const alternar = () => {
     const lista = leerFavoritos().filter((x) => x !== id);
     if (!es) lista.unshift(id);
@@ -63,7 +78,7 @@ export function useFavorito(id: number) {
     if (primera && !hojaAbierta()) return;
     if (es) toast('Quitado de tus favoritos', { duration: 2000 });
     // "Ver" lleva a la pestaña; si ya se está en ella no hace falta
-    else if (pathname === `/categoria/${SLUG_FAVORITOS}`) toast('Guardado en tus favoritos', { duration: 2000 });
+    else if (window.location.pathname === `/categoria/${SLUG_FAVORITOS}`) toast('Guardado en tus favoritos', { duration: 2000 });
     else toast('Guardado en tus favoritos', {
       duration: 2500,
       action: { label: 'Ver', onClick: () => navigate(`/categoria/${SLUG_FAVORITOS}`, { state: { keepScroll: true } }) },

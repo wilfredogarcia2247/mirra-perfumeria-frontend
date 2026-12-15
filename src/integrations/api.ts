@@ -65,6 +65,19 @@ export async function getProductosParaPedido(opts: { q?: string; limit?: number 
   return Array.isArray(res) ? res : (res?.items || res?.data || []);
 }
 
+// Lista completa de la tienda, pedida una sola vez aunque la necesiten a la vez el encabezado (categorías)
+// y la página (perfumes). Se comparte unos segundos; después se vuelve a pedir, para tener lo agotado al día.
+const COMPARTIR_CATALOGO_MS = 5000;
+let catalogoTienda: ReturnType<typeof getCatalogoPaginated> | null = null;
+export function getCatalogoTienda() {
+  if (catalogoTienda) return catalogoTienda;
+  const pedido = getCatalogoPaginated({});
+  catalogoTienda = pedido;
+  const soltar = () => { if (catalogoTienda === pedido) catalogoTienda = null; };
+  pedido.then(() => { setTimeout(soltar, COMPARTIR_CATALOGO_MS); }, soltar);
+  return pedido;
+}
+
 // Endpoint público del catálogo que NO requiere token
 export async function getCatalogoPaginated(opts: { q?: string; includeOutOfStock?: boolean; limit?: number; offset?: number; categoria_id?: number; marca_id?: number } = {}) {
   // El endpoint público correcto es /api/productos/catalogo

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, Loader2, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,7 +6,7 @@ import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import PildorasTamano from '@/components/PildorasTamano';
 import useCart, { avisoSinEsencia } from '@/hooks/use-cart';
-import { getCatalogoPaginated, getCachedTasaActiva } from '@/integrations/api';
+import { getCatalogoTienda, getCachedTasaActiva } from '@/integrations/api';
 import { productoDesdeCatalogo } from '@/lib/catalogoPublico';
 import { formatPrecio, type Tasa } from '@/lib/catalog';
 import { normalizarFicha } from '@/lib/fichaPerfume';
@@ -109,7 +109,7 @@ export default function SetTodaOcasion() {
 
   useEffect(() => {
     let activo = true;
-    getCatalogoPaginated({})
+    getCatalogoTienda()
       .then((res) => {
         const items = Array.isArray(res) ? res : (res?.items ?? res?.data ?? []);
         if (activo) setProductos((Array.isArray(items) ? items : []).map(productoDesdeCatalogo));
@@ -124,7 +124,7 @@ export default function SetTodaOcasion() {
 
   // Dónde termina el menú fijo (con la cinta de arriba): el contenido empieza justo debajo.
   // Se mide con la página arriba, para que no cambie al bajar.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const header = document.querySelector('header');
     if (!header) return;
     const medir = () => {
@@ -411,7 +411,7 @@ export default function SetTodaOcasion() {
         style={{ paddingTop: altoMenu != null ? `${altoMenu + (esPC ? 44 : 22)}px` : '7rem' }}
       >
         {/* Portada: texto (y en PC la foto con persona a la derecha) */}
-        <div className={esPC && fotoPortada ? 'grid grid-cols-[1fr_1.05fr] items-center gap-14' : ''}>
+        <div className={esPC && (fotoPortada || productos == null) ? 'grid grid-cols-[1fr_1.05fr] items-center gap-14' : ''}>
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#a8874a]">Set toda ocasión</p>
             <h1 className="mt-2 font-bell-mt text-[30px] font-normal leading-[1.12] text-mirra-tinta lg:text-[50px]">Tu perfume para cada momento</h1>
@@ -423,6 +423,10 @@ export default function SetTodaOcasion() {
               {!esPC && cambiarTodos}
             </div>
           </div>
+          {/* Mientras cargan los perfumes, el lugar de la foto en crema: la página no salta al llegar */}
+          {!fotoPortada && productos == null && (
+            <div className="mt-5 aspect-[16/10] rounded-[18px] bg-mirra-crema lg:mt-0 lg:aspect-[5/4]" aria-hidden="true" />
+          )}
           {fotoPortada && (
             <div className="relative mt-5 aspect-[16/10] overflow-hidden rounded-[18px] lg:mt-0 lg:aspect-[5/4]">
               <img key={fotoPortada} src={fotoPortada} alt="" className="h-full w-full object-cover animate-in fade-in-0 duration-500" />
@@ -436,7 +440,8 @@ export default function SetTodaOcasion() {
         </div>
 
         {productos == null ? (
-          <div className="flex h-48 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-[#b08a57]" /></div>
+          // Alto de una pantalla: el pie de página no salta cuando llegan los perfumes
+          <div className="flex min-h-screen items-start justify-center pt-20"><Loader2 className="h-7 w-7 animate-spin text-[#b08a57]" /></div>
         ) : puestos.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-mirra-linea bg-white p-6 text-center">
             <p className="text-sm text-[#57534e]">Por ahora no tenemos sugerencias para este set.</p>

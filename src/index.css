@@ -1,5 +1,5 @@
-/* Google Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Bell+MT&family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap');
+/* Letra: la del aparato (decisión del dueño 2026-12-13). Aquí se pedía Bell MT + Montserrat a Google, que lo
+   rechazaba en la tienda real: solo frenaba la carga. No volver a ponerlo. */
 
 /*! @import */
 @tailwind base;

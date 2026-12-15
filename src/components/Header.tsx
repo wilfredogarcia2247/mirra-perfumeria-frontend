@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { bajarAlCatalogo } from '@/lib/catalog';
 import FavoritosCabecera from '@/components/FavoritosCabecera';
 import { scrollBloqueado, useBloquearScroll } from '@/hooks/useBloquearScroll';
-import { getCatalogoPaginated, getMensajesCintilloActivos, type CintilloMensaje } from '@/integrations/api';
+import { getCatalogoTienda, getMensajesCintilloActivos, type CintilloMensaje } from '@/integrations/api';
 
 interface HeaderProps {
   cartItemsCount: number;
@@ -19,6 +19,8 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
   const productosRef = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
   const [announcementMessages, setAnnouncementMessages] = useState<CintilloMensaje[]>([]);
+  // Mientras llegan los mensajes se reserva la barra: así el encabezado no crece de golpe
+  const [cargandoMensajes, setCargandoMensajes] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -38,7 +40,8 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
       .then((messages) => {
         if (mounted) setAnnouncementMessages(Array.isArray(messages) ? messages : []);
       })
-      .catch((error) => console.error('Error cargando mensajes del cintillo', error));
+      .catch((error) => console.error('Error cargando mensajes del cintillo', error))
+      .finally(() => { if (mounted) setCargandoMensajes(false); });
     return () => { mounted = false; };
   }, []);
 
@@ -100,7 +103,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
       setCatsLoading(true);
       try {
         // fetch catalog public items and extract categories
-        const res = await getCatalogoPaginated({ q: undefined, limit: 200, offset: 0 });
+        const res = await getCatalogoTienda();
         const items = Array.isArray(res) ? res : (res?.items ?? res?.data ?? []);
         const catsMap: Record<string, any> = {};
         (Array.isArray(items) ? items : []).forEach((it: any) => {
@@ -139,6 +142,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
       className={`fixed w-full top-0 left-0 z-50 bg-mirra-fondo/95 backdrop-blur-md border-b border-mirra-linea transition-all duration-300 ${scrolled ? 'py-1 shadow-[0_6px_20px_rgba(40,30,20,0.06)]' : 'py-0'
         }`}
     >
+      {cargandoMensajes && announcementMessages.length === 0 && <div className="h-8 bg-mirra-tinta" aria-hidden="true" />}
       {announcementMessages.length > 0 && <div
         className="h-8 overflow-hidden bg-mirra-tinta text-[#efe6d8]"
         role="region"

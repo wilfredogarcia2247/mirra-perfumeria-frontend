@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { Product } from '@/lib/types';
@@ -41,7 +41,8 @@ const conRespaldo = (i: number) => (e: React.SyntheticEvent<HTMLImageElement>) =
 // tres fotos "Huele a" con su número y momento; Día claro, Toda ocasión crema y Noche oscura.
 // Teléfono: tarjeta con las tres fotos y el botón debajo. PC: texto a la izquierda y las fotos a la
 // derecha con la línea ☀ ◐ ☾ encima. Mismos textos y botón que antes.
-export function FranjaSetTodaOcasion({ productos }: { productos: Product[] }) {
+// cargando: la misma franja con las fotos en crema, para que la página no salte cuando llegan los perfumes.
+export const FranjaSetTodaOcasion = memo(function FranjaSetTodaOcasion({ productos, cargando = false }: { productos: Product[]; cargando?: boolean }) {
   const navigate = useNavigate();
   const fotos = useMemo(() => fotosDe(productos), [productos]);
   const ir = () => navigate(RUTA_SET);
@@ -90,13 +91,15 @@ export function FranjaSetTodaOcasion({ productos }: { productos: Product[] }) {
                   aria-label={`Armar mi set: ${NOMBRES[i]}`}
                 >
                   <div className="aspect-[3/4] w-full overflow-hidden bg-mirra-crema">
-                    <img
-                      src={src}
-                      alt=""
-                      loading="lazy"
-                      onError={conRespaldo(i)}
-                      className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
+                    {!cargando && (
+                      <img
+                        src={src}
+                        alt=""
+                        loading="lazy"
+                        onError={conRespaldo(i)}
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                      />
+                    )}
                   </div>
                   <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-2 py-[7px] text-[10px] font-bold uppercase tracking-[0.06em] lg:px-3 lg:tracking-[0.1em] lg:py-2.5 lg:text-[11px]">
                     <span className="font-bell-mt text-[12px] tracking-normal text-[#a8874a]">0{i + 1}</span>
@@ -119,7 +122,7 @@ export function FranjaSetTodaOcasion({ productos }: { productos: Product[] }) {
       </div>
     </div>
   );
-}
+});
 
 const CLAVE_VISTO = 'mirra_aviso_set_visto'; // sessionStorage: ya salió en esta visita
 const CLAVE_CERRADO = 'mirra_aviso_set_cerrado'; // localStorage: fecha (AAAA-MM-DD) en que lo cerró

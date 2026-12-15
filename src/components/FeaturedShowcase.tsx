@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { Product } from '@/lib/types';
@@ -65,9 +65,25 @@ interface FeaturedShowcaseProps {
   products: Product[];
   // Agregar desde la ventana (la tienda anima la foto hacia el carrito y actualiza el contador)
   onAddToCart?: (item: Product, foto: HTMLImageElement | null) => void;
+  // Mientras llegan los perfumes: la misma banda con tarjetas en crema, para que la página no salte
+  cargando?: boolean;
 }
 
-export default function FeaturedShowcase({ products, onAddToCart }: FeaturedShowcaseProps) {
+// Tarjeta vacía del mismo alto que CatalogProductCard (foto cuadrada + categoría, nombre, inspirado y precio)
+function TarjetaVacia() {
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-mirra-linea bg-white" aria-hidden="true">
+      <div className="aspect-square bg-mirra-crema" />
+      <div className="h-[126px] p-2.5 sm:h-[150px] sm:p-3.5">
+        <div className="h-4 w-14 rounded-full bg-mirra-crema" />
+        <div className="mt-2.5 h-3.5 w-4/5 rounded bg-mirra-crema" />
+        <div className="mt-2 h-3 w-3/5 rounded bg-mirra-crema" />
+      </div>
+    </div>
+  );
+}
+
+function FeaturedShowcase({ products, onAddToCart, cargando = false }: FeaturedShowcaseProps) {
   const { addItem } = useCart();
   const [tasa, setTasa] = useState<Tasa>(null);
   const [selected, setSelected] = useState<{ product: Product; foto: HTMLImageElement | null } | null>(null);
@@ -80,7 +96,9 @@ export default function FeaturedShowcase({ products, onAddToCart }: FeaturedShow
 
   // Los agotados no salen en Recomendados (siguen en la lista general como "Agotado"); vuelven solos al haber esencia
   const featured = products.filter((product) => product.featured && !product.agotado);
-  if (featured.length === 0) return null;
+
+  const abrir = useCallback((product: Product, foto: HTMLImageElement | null) => setSelected({ product, foto }), []);
+  if (featured.length === 0 && !cargando) return null;
 
   const handleAddToCart = (product: Product, foto: HTMLImageElement | null) => {
     if (onAddToCart) {
@@ -110,8 +128,8 @@ export default function FeaturedShowcase({ products, onAddToCart }: FeaturedShow
             </a>
           </div>
           <div className="min-w-0 lg:order-1"><Rail puntos itemClassName="w-[44%] sm:w-[31%] lg:w-[calc(33.333%-11px)]">
-            {featured.map((product, i) => (
-              <CatalogProductCard key={product.id} product={product} tasa={tasa} index={i} recomendado onOpen={(p, foto) => setSelected({ product: p, foto })} />
+            {cargando ? Array.from({ length: 4 }, (_, i) => <TarjetaVacia key={i} />) : featured.map((product, i) => (
+              <CatalogProductCard key={product.id} product={product} tasa={tasa} index={i} recomendado onOpen={abrir} />
             ))}
           </Rail></div>
           {/* En celular el botón va debajo de las tarjetas, para que los productos aparezcan antes */}
@@ -135,3 +153,5 @@ export default function FeaturedShowcase({ products, onAddToCart }: FeaturedShow
     </>
   );
 }
+
+export default memo(FeaturedShowcase);
