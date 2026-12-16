@@ -184,7 +184,7 @@ export default function CasheaCobro({ datos, puedeDepositar, onCambio }: { datos
                   {!p.cancelado && p.cobrada && <span className="ml-1.5 whitespace-nowrap rounded-full bg-[#e8f3ec] px-2 py-px text-[11px] font-semibold text-[#2f7a4b]">Cobrada {corto(p.cobrada)}</span>}
                   {p.pedido_total ? (
                     <span className="mt-0.5 block">
-                      Pedido <b className="font-semibold">{usd(p.pedido_total)}</b> · inicial <b className="font-semibold">{((p.inicial_usd || 0) / p.pedido_total * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })}&nbsp;%</b> ({usd(p.inicial_usd || 0)})
+                      Pedido <b className="font-semibold">{usd(p.pedido_total)}</b> · {!p.inicial.length ? 'sin inicial (promoción)' : <>inicial <b className="font-semibold">{((p.inicial_usd || 0) / p.pedido_total * 100).toLocaleString('es-VE', { maximumFractionDigits: 1 })}&nbsp;%</b> ({usd(p.inicial_usd || 0)})</>}
                     </span>
                   ) : null}
                   <span className="mt-0.5 block text-xs text-muted-foreground">

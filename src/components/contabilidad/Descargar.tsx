@@ -94,6 +94,7 @@ export async function armarExcel(r: ResumenContable) {
     linea('     Día a día de la tienda', c.gastos_detalle.dia_a_dia);
     linea('     Mercancía', c.gastos_detalle.mercancia);
     linea('     Comisiones pagadas a influencers', c.gastos_detalle.comisiones || 0, 'De Marketing → Cupones');
+    if (c.gastos_detalle.banco) linea('     Comisión de Bancamiga', c.gastos_detalle.banco, `${String(r.comision_banco?.pct ?? '').replace('.', ',')}% de los pagos móviles`);
     linea('     Otros gastos', c.gastos_detalle.otros, 'Reparaciones y otros');
     linea('= Te quedó', c.te_quedo, 'Lo que entró − lo que salió', true);
     if (prestamo) {
@@ -234,7 +235,7 @@ export function htmlResumen(r: ResumenContable): string {
     ...((c.recargos_otros || 0) > 0 ? [fila('+ Recargos cobrados <small>(bolsas de regalo y otros, sin delivery)</small>', usd2(c.recargos_otros))] : []),
     ...(c.ingresos_extra > 0 ? [fila('+ Otros ingresos <small>(no son ventas)</small>', usd2(c.ingresos_extra))] : []),
     fila('− Gastos del mes', usd2(c.gastos_mes)),
-    fila(`<small>Mensuales ${usd2(c.gastos_detalle.mensuales)} · sueldos ${usd2(c.gastos_detalle.sueldos)} · día a día ${usd2(c.gastos_detalle.dia_a_dia)} · mercancía ${usd2(c.gastos_detalle.mercancia)} · comisiones pagadas ${usd2(c.gastos_detalle.comisiones || 0)} · otros ${usd2(c.gastos_detalle.otros)}</small>`, ''),
+    fila(`<small>Mensuales ${usd2(c.gastos_detalle.mensuales)} · sueldos ${usd2(c.gastos_detalle.sueldos)} · día a día ${usd2(c.gastos_detalle.dia_a_dia)} · mercancía ${usd2(c.gastos_detalle.mercancia)} · comisiones pagadas ${usd2(c.gastos_detalle.comisiones || 0)}${c.gastos_detalle.banco ? ` · comisión de Bancamiga ${usd2(c.gastos_detalle.banco)}` : ''} · otros ${usd2(c.gastos_detalle.otros)}</small>`, ''),
     fila('= Te quedó', usd2(c.te_quedo), 'tot'),
     ...(prestamo ? [
       fila('− Cuota del préstamo pagada', usd2(c.prestamo_pagado)),

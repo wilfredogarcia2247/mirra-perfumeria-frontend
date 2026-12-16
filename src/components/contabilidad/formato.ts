@@ -66,7 +66,7 @@ export interface ResumenContable {
   cifras?: {
     ventas: number; pedidos: number; frascos: number; costo_vendido: number; frascos_sin_costo: number;
     ganancia_bruta: number; margen_bruto: number; gastos_mes: number;
-    gastos_detalle: { mensuales: number; sueldos: number; dia_a_dia: number; otros: number; mercancia: number; comisiones?: number };
+    gastos_detalle: { mensuales: number; sueldos: number; dia_a_dia: number; otros: number; mercancia: number; comisiones?: number; banco?: number };
     regalias_costo: number; comisiones_ganadas: number;
     te_quedo: number; prestamo_pagado: number; te_quedo_con_prestamo: number; pendiente_por_pagar: number;
     compras_mercancia: number; ingresos_extra: number;
@@ -82,6 +82,8 @@ export interface ResumenContable {
   sin_costo?: { producto: string; presentacion: string; unidades: number }[];
   regalias?: { pedidos: number; unidades: number; costo: number };
   comisiones?: { pedidos: number; monto: number };
+  /** Lo que Bancamiga descuenta de los pagos móviles (resta solo) */
+  comision_banco?: { total: number; bs: number; recibido_bs: number; pagos: number; sin_tasa: number; pct: number; repetidas: { id: number; descripcion: string | null; monto_usd: number }[] };
   comisiones_pagadas?: {
     total: number;
     pagos: { id: number; colaborador: string | null; monto: number; referencia: string | null; fecha: string; desde: string | null; hasta: string | null }[];

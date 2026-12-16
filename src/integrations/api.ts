@@ -1859,6 +1859,10 @@ export async function guardarCostosFrasco(data: Record<string, unknown>) {
 export async function corregirRecargoContable(id: number, delivery: boolean) {
   return apiFetch(`/contabilidad/recargos/${id}`, { method: 'PUT', body: JSON.stringify({ delivery }) });
 }
+/** Porcentaje que cobra Bancamiga por pago móvil, desde un día (lo anterior no cambia). */
+export async function guardarComisionBanco(pct: number, desde: string) {
+  return apiFetch('/contabilidad/comision-banco', { method: 'PUT', body: JSON.stringify({ pct, desde }) });
+}
 export async function cerrarMesContable(mes: string) {
   return apiFetch(`/contabilidad/meses/${mes}/cerrar`, { method: 'POST' });
 }

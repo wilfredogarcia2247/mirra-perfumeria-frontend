@@ -1,8 +1,8 @@
 // Cifras grandes del mes, "¿Cómo se llegó a lo que te quedó?" e indicadores (vista Admin).
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { corregirRecargoContable } from '@/integrations/api';
-import { ResumenContable, diaCorto, diaLargo, mensajeError, mesAnterior, nombreMesSolo, porcentaje, usd, usd2 } from './formato';
+import { corregirRecargoContable, guardarComisionBanco } from '@/integrations/api';
+import { ResumenContable, diaCorto, diaLargo, leerNumero, mensajeError, mesAnterior, nombreMesSolo, porcentaje, usd, usd2 } from './formato';
 import { Caja } from './partes';
 
 function Cambio({ v, mes }: { v: number | null | undefined; mes: string }) {
@@ -22,6 +22,24 @@ export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: 
       onCambio();
     } catch (e) { toast.error(mensajeError(e)); } finally { setCorrigiendo(null); }
   };
+  // Comisión de Bancamiga: cambiar el porcentaje desde un día
+  const banco = r.comision_banco;
+  const pctTxt = String(banco?.pct ?? 0).replace('.', ',');
+  const [verBanco, setVerBanco] = useState(false);
+  const [pct, setPct] = useState('');
+  const [desde, setDesde] = useState('');
+  const [guardandoPct, setGuardandoPct] = useState(false);
+  const guardarPct = async () => {
+    const v = leerNumero(pct);
+    if (!(v >= 0)) { toast.error('Escribe el porcentaje'); return; }
+    setGuardandoPct(true);
+    try {
+      await guardarComisionBanco(v, desde);
+      toast.success('Porcentaje guardado');
+      setVerBanco(false);
+      onCambio();
+    } catch (e) { toast.error(mensajeError(e)); } finally { setGuardandoPct(false); }
+  };
   const c = r.cifras!;
   const recargos = r.recargos || [];
   const recargosOtros = recargos.filter((x) => !x.delivery);
@@ -35,6 +53,7 @@ export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: 
   const g = c.gastos_detalle;
   const mensualesYSueldos = g.mensuales + g.sueldos;
   const comPagadas = g.comisiones || 0;
+  const comBanco = g.banco || 0;
   const pagosCom = r.comisiones_pagadas?.pagos || [];
   const repetidas = r.comisiones_pagadas?.repetidas_en_otros || [];
   const pe = ind.punto_equilibrio;
@@ -55,6 +74,7 @@ export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: 
     `día a día de la tienda ${usd(g.dia_a_dia)}`,
     g.mercancia > 0 ? `mercancía ${usd(g.mercancia)}` : '',
     comPagadas > 0 ? `comisiones pagadas ${usd(comPagadas)}` : '',
+    comBanco > 0 ? `comisión de Bancamiga ${usd(comBanco)}` : '',
     g.otros > 0 ? `otros ${usd(g.otros)}` : '',
   ].filter(Boolean).join(' · ');
 
@@ -81,7 +101,7 @@ export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: 
           <b>{usd(c.gastos_mes)}</b>
           <small>{enCurso && c.pendiente_por_pagar > 0
             ? `Faltan por pagar ${usd(c.pendiente_por_pagar)} de gastos mensuales`
-            : `Mensuales ${usd(mensualesYSueldos)} · tienda ${usd(g.dia_a_dia)} · mercancía y otros ${usd(g.mercancia + g.otros + comPagadas)}`}</small>
+            : `Mensuales ${usd(mensualesYSueldos)} · tienda ${usd(g.dia_a_dia)} · mercancía y otros ${usd(g.mercancia + g.otros + comPagadas + comBanco)}`}</small>
         </div>
         <div className="tarjeta kpi queda">
           <span className="t">{enCurso ? 'Va quedando' : 'Te quedó'}</span>
@@ -125,6 +145,16 @@ export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: 
             )}
             <li><span className="s">−</span><span className="n">{enCurso ? 'Gastos pagados hasta hoy' : 'Gastos del mes'}</span><span className="v menos">{usd(c.gastos_mes)}</span>
               <span className="d">{detalleGastos}.</span>
+              {banco && (banco.pagos > 0 || banco.pct > 0) && (
+                <span className="d">Comisión de Bancamiga: {pctTxt}% de {banco.pagos === 1 ? '1 pago móvil' : `${banco.pagos} pagos móviles`} (Bs {banco.recibido_bs.toLocaleString('es-VE', { maximumFractionDigits: 2 })}) = {usd2(banco.total)}. Resta sola, no la anotes.
+                  {' '}{!r.cerrado && <button type="button" className="verMas" onClick={() => { setPct(pctTxt); setDesde(r.hoy); setVerBanco(true); }}>Cambiar %</button>}</span>
+              )}
+              {banco && banco.sin_tasa > 0 && (
+                <span className="alerta">⚠ {banco.sin_tasa === 1 ? '1 pago móvil no tiene' : `${banco.sin_tasa} pagos móviles no tienen`} tasa: su comisión no se pudo pasar a $.</span>
+              )}
+              {comBanco > 0 && (banco?.repetidas.length || 0) > 0 && (
+                <span className="alerta">⚠ También hay anotado a mano: {banco!.repetidas.map((x) => `${x.descripcion || 'sin descripción'} ${usd(x.monto_usd)}`).join(' · ')}. Si es la comisión de los pagos móviles de Bancamiga, bórralo para que no reste dos veces.</span>
+              )}
               {pagosCom.length > 0 && (
                 <span className="d">Comisiones pagadas (de Marketing → Cupones): {pagosCom.map((p) => `${p.colaborador || 'Influencer'} ${usd(p.monto)} el ${diaLargo(p.fecha)}`).join(' · ')}.</span>
               )}
@@ -246,6 +276,19 @@ export default function Cifras({ r, onCambio }: { r: ResumenContable; onCambio: 
             )))}
           </div>
           <div className="bt2"><button type="button" className="btn" onClick={() => setVerRecargos(false)}>Cerrar</button></div>
+        </div>
+      </Caja>
+
+      <Caja abierta={verBanco} onCerrar={() => setVerBanco(false)}>
+        <div className="caja" role="dialog" aria-label="Comisión de Bancamiga">
+          <h3>Comisión de Bancamiga</h3>
+          <p>Lo que descuenta el banco de cada pago móvil que entra. El porcentaje nuevo cuenta desde el día que elijas; lo anterior no cambia.</p>
+          <div className="campo"><label htmlFor="pct-banco">Porcentaje</label><input id="pct-banco" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} /></div>
+          <div className="campo"><label htmlFor="desde-banco">Desde el día</label><input id="desde-banco" type="date" min="2026-12-01" value={desde} onChange={(e) => setDesde(e.target.value)} /></div>
+          <div className="bt2" style={{ marginTop: 14 }}>
+            <button type="button" className="btn sec" onClick={() => setVerBanco(false)}>Cancelar</button>
+            <button type="button" className="btn" disabled={guardandoPct} onClick={guardarPct}>{guardandoPct ? 'Guardando…' : 'Guardar'}</button>
+          </div>
         </div>
       </Caja>
 
