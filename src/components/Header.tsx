@@ -67,7 +67,7 @@ export function Header({ cartItemsCount, cartPulseKey, onCartClick }: HeaderProp
   // Efecto para el scroll
   useEffect(() => {
     const handleScroll = () => {
-      // Con una ventana abierta la página está congelada y scrollY vale 0: no cambiar el encabezado
+      // Con una ventana abierta la página está congelada: no cambiar el encabezado
       if (scrollBloqueado()) return;
       const isScrolled = window.scrollY > 10;
       if (isScrolled !== scrolled) {
