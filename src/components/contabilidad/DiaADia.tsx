@@ -1,10 +1,10 @@
-// Gastos del día a día de la tienda (MRW, papelería, agua, otros): totales del mes y relación con filtro por semana.
+// Gastos del día a día de la tienda (envíos MRW / Zoom, papelería, agua, otros): totales del mes y relación con filtro por semana.
 import React, { useEffect, useMemo, useState } from 'react';
 import { GastoContable, ResumenContable, diaCorto, iniciales, montoConEquivalencia, nombreCuenta, nombreMesSolo, semanasParaFiltro, usd2 } from './formato';
 import { BotonFoto, Ico, Paginador, recortar, useEsTelefono } from './partes';
 
 const META: Record<string, { nombre: string; uni: [string, string]; ico: React.ReactNode }> = {
-  mrw: { nombre: 'Delivery a MRW', uni: ['gasto', 'gastos'], ico: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.6" /><circle cx="17" cy="17.5" r="1.6" /></> },
+  mrw: { nombre: 'Envíos (MRW / Zoom)', uni: ['gasto', 'gastos'], ico: <><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.6" /><circle cx="17" cy="17.5" r="1.6" /></> },
   delivery: { nombre: 'Delivery a clientes', uni: ['pago', 'pagos'], ico: <><circle cx="6" cy="17" r="2.4" /><circle cx="18" cy="17" r="2.4" /><path d="M8.4 17h7.2M15.6 17l-2-9h3M6 14.6V11h8.3M4 8h5v3H4z" /></> },
   papeleria: { nombre: 'Papelería', uni: ['compra', 'compras'], ico: <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" /> },
   agua: { nombre: 'Agua', uni: ['botellón', 'botellones'], ico: <path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z" /> },

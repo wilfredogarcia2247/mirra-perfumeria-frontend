@@ -170,7 +170,7 @@ export async function armarExcel(r: ResumenContable) {
 
   const catNombre = (id: string | null) => r.categorias_dia.find((x) => x.id === id)?.nombre || 'Otros';
   hoja('Día a día', colsGasto([
-    { header: 'Tipo', key: 'cat', width: 16 }, { header: 'Descripción', key: 'des', width: 28 }, { header: 'Guía MRW', key: 'guia', width: 16 },
+    { header: 'Tipo', key: 'cat', width: 16 }, { header: 'Descripción', key: 'des', width: 28 }, { header: 'Guía', key: 'guia', width: 16 },
   ]), r.dia.filter((g) => g.categoria !== 'delivery').map((g) => filaGasto(g, { cat: catNombre(g.categoria), des: g.descripcion || '', guia: g.guia || '' })), 'usd');
 
   // Aparte: no resta (lo paga el cliente)

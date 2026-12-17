@@ -717,7 +717,9 @@ export async function createClienteBanco(data: any) {
 }
 
 // Pagos
-export async function getPagos() {
+// Con `pedidos`, solo los pagos de esos pedidos (la lista de Pedidos); sin él, todos.
+export async function getPagos(pedidos?: number[]) {
+  if (pedidos) return apiFetch(`/pagos?pedidos=${pedidos.join(',')}`);
   return apiFetch("/pagos");
 }
 

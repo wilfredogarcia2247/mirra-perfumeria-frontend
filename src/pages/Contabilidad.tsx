@@ -80,7 +80,7 @@ export default function Contabilidad() {
         {r && !admin && (
           <div className="tarjeta panel" style={{ marginBottom: 14 }}>
             <h2>Gastos que registraste</h2>
-            <p className="sub" style={{ margin: 0 }}>Toca <b>"Anotar gasto"</b>: envíos MRW, delivery a clientes, papelería, agua, otros y compras de mercancía (bolsas, etiquetas), con la foto del recibo.
+            <p className="sub" style={{ margin: 0 }}>Toca <b>"Anotar gasto"</b>: envíos MRW / Zoom, delivery a clientes, papelería, agua, otros y compras de mercancía (bolsas, etiquetas), con la foto del recibo.
               Puedes corregir o borrar <b>solo lo del mismo día</b>; después, solo el Admin. Los totales, la ganancia y los indicadores solo los ve el Admin.</p>
           </div>
         )}

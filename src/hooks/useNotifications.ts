@@ -105,13 +105,20 @@ export function useNotifications() {
 
     init();
 
-    const interval = setInterval(() => {
-      if (!ready.current) return;
+    // Con la pantalla escondida (otra pestaña, minimizada, tablet apagada) no se pregunta:
+    // así la base de Neon se puede apagar sola. Al volver, se pregunta al momento.
+    const vuelta = () => {
+      if (!ready.current || document.hidden) return;
       pollPedidos();
       pollWa();
-    }, POLL_MS);
+    };
+    const interval = setInterval(vuelta, POLL_MS);
+    document.addEventListener('visibilitychange', vuelta);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', vuelta);
+    };
   }, [pollPedidos, pollWa]);
 
   const markAllRead = useCallback(() => {

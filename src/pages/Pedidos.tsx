@@ -260,6 +260,17 @@ function leerPaginasPedidos(): Record<string, number> {
   } catch { return {}; }
 }
 
+// Ids de los pedidos de la lista (y del abierto), sin repetir y en orden fijo
+function idsDePedidos(lista: any[], abierto: number | null): number[] {
+  const ids = new Set<number>();
+  for (const p of Array.isArray(lista) ? lista : []) {
+    const id = Number(p?.id);
+    if (Number.isInteger(id) && id > 0) ids.add(id);
+  }
+  if (abierto && abierto > 0) ids.add(abierto);
+  return [...ids].sort((a, b) => a - b);
+}
+
 export default function Pedidos() {
   const [pedidos, setPedidos] = useState<any[]>([]);
   // Cada pestaña (Todos, Pendiente, ...) recuerda su propia página mientras el navegador siga abierto
@@ -287,10 +298,21 @@ export default function Pedidos() {
   const [ajustesDirty, setAjustesDirty] = useState(false);
   const [ajustesSaving, setAjustesSaving] = useState(false);
   const [ajustesError, setAjustesError] = useState<string | null>(null);
+  // Pedidos que se ven ahora (página o búsqueda) + el abierto: solo de esos se piden los pagos.
+  // Antes se bajaban todos los pagos de la historia (1,5 MB) cada 15 s: era lo que más gastaba en Neon.
+  const idsVisiblesRef = useRef<number[]>([]);
+  const vueltaPagosRef = useRef(0);
   // Refrescar y reconstruir el mapa de pagos por pedido
-  const refreshPagosMap = async () => {
+  const refreshPagosMap = async (ids?: number[]) => {
+    const lista = ids ?? idsVisiblesRef.current;
+    const vuelta = ++vueltaPagosRef.current;
+    if (!lista.length) {
+      setPagosMap({});
+      return;
+    }
     try {
-      const pagosAll = await getPagos();
+      const pagosAll = await getPagos(lista);
+      if (vuelta !== vueltaPagosRef.current) return; // llegó tarde: ya hay una respuesta más nueva
       const pagosList = Array.isArray(pagosAll) ? pagosAll : (pagosAll?.data || []);
       const map: Record<number, any[]> = {};
       for (const pg of pagosList) {
@@ -405,8 +427,7 @@ export default function Pedidos() {
           setPaginacionDe(`${selectedStatus}|${conCupon}`);
         }
 
-        // Construir mapa de pagos
-        await refreshPagosMap();
+        // El mapa de pagos lo arma el efecto de idsVisibles (solo de los pedidos de esta página)
       } catch (err) {
         console.error('Error cargando pedidos', err);
         if (err instanceof Error && /401/.test(err.message)) {
@@ -539,7 +560,10 @@ export default function Pedidos() {
     }
 
     let polling: any = null;
-    polling = setInterval(async () => {
+    const vuelta = async () => {
+      // Pantalla escondida (otra pestaña, minimizada, tablet con la pantalla apagada): no preguntar.
+      // Así la base de Neon se puede apagar sola. Al volver a la pantalla se actualiza al momento.
+      if (document.hidden) return;
       try {
         const res = await getPedidosPaginated(page, limit, undefined, conCupon);
         const fresh = Array.isArray(res) ? res : (res?.data || []);
@@ -547,6 +571,7 @@ export default function Pedidos() {
         if (Array.isArray(fresh)) {
           const sortedFresh = sortPedidosByDateDesc(fresh);
           setPedidos(sortedFresh);
+          idsVisiblesRef.current = idsDePedidos(sortedFresh, selectedPedidoIdRef.current);
           if (res && typeof res === 'object' && !Array.isArray(res)) {
             setTotalPages(res.totalPages || 1);
             setTotalOrders(res.total || fresh.length);
@@ -558,10 +583,14 @@ export default function Pedidos() {
       } catch (e) {
         console.debug(e);
       }
-    }, 15000);
+    };
+    polling = setInterval(vuelta, 15000);
+    const alVolver = () => { if (!document.hidden) void vuelta(); };
+    document.addEventListener('visibilitychange', alVolver);
 
     return () => {
       if (polling) clearInterval(polling);
+      document.removeEventListener('visibilitychange', alVolver);
     };
   }, [page, limit, selectedStatus, searchTerm, conCupon]);
 
@@ -781,6 +810,15 @@ export default function Pedidos() {
     }
   };
   const [selectedPedido, setSelectedPedido] = useState<any | null>(null);
+  const selectedPedidoIdRef = useRef<number | null>(null);
+  selectedPedidoIdRef.current = Number(selectedPedido?.id) || null;
+  const idsVisibles = idsDePedidos(pedidos, selectedPedidoIdRef.current);
+  idsVisiblesRef.current = idsVisibles;
+  const clavePagos = idsVisibles.join(',');
+  useEffect(() => {
+    void refreshPagosMap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clavePagos]);
   const [codigoCuponAdmin, setCodigoCuponAdmin] = useState('');
   const [aplicandoCuponAdmin, setAplicandoCuponAdmin] = useState(false);
   const [quitandoCuponAdmin, setQuitandoCuponAdmin] = useState(false);
