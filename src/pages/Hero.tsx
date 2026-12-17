@@ -892,7 +892,8 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
       </a>
 
       {isCartOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end" aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
+        <div className="fixed inset-x-0 z-50 flex justify-end" style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-alto, 100%)' }} aria-labelledby="slide-over-title" role="dialog" aria-modal="true">
+          {/* Mientras se escribe, --vv-top/--vv-alto (useBloquearScroll) lo encogen al espacio sobre el teclado */}
           {/* Backdrop with fade effect */}
           <div
             className="fixed inset-0 bg-gray-900/60 backdrop-blur-sm transition-opacity"
