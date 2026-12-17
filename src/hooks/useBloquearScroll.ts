@@ -43,6 +43,11 @@ function esCampoDeTexto(el: Element | null): boolean {
 // Si el cliente baja el teclado con el botón del iPhone, el campo sigue con el foco: se suelta solo
 // para volver a la manera normal (si no, queda un espacio en blanco abajo hasta tocar la X).
 let tecladoAbierto = false;
+let altoSinTeclado = 0;
+let esperaCerrado: number | undefined;
+// Abierto si tapa más de 150 px (el teclado más bajo mide ~250). Cerrado si tapa menos de 130: al bajarlo,
+// la barra del navegador puede volver a salir y dejar lo visible ~90 px más bajo que antes de tocar el campo.
+const TECLADO_CERRADO = 130;
 
 function medirVisible() {
   const vv = window.visualViewport;
@@ -52,15 +57,69 @@ function medirVisible() {
   // subiría y volvería a bajar (salto feo). Solo se acorta por abajo, hasta donde empieza el teclado.
   h.setProperty('--vv-top', '0px');
   h.setProperty('--vv-alto', `${Math.round(vv.offsetTop + vv.height)}px`);
-  const tapado = window.innerHeight - vv.height;
+  // Cuánto tapa el teclado: contra el alto visible de antes de tocar el campo (no contra innerHeight:
+  // en el iPhone de la tienda real innerHeight se achica junto con el teclado y parecía que se había cerrado,
+  // y el campo se soltaba solo: el teclado subía y se volvía a cerrar).
+  if (vv.height > altoSinTeclado) altoSinTeclado = vv.height;
+  const tapado = altoSinTeclado - vv.height;
   if (tapado > 150) {
     tecladoAbierto = true;
+    if (esperaCerrado !== undefined) { window.clearTimeout(esperaCerrado); esperaCerrado = undefined; }
+    recordarTeclado(tapado);
     mostrarCampo(); // en cada aviso del teclado; se mueve una sola vez, cuando termina de subir
-  } else if (tecladoAbierto && tapado < 80) {
-    tecladoAbierto = false;
-    const activo = document.activeElement;
-    if (esCampoDeTexto(activo)) (activo as HTMLElement).blur();
+  } else if (tecladoAbierto && tapado < TECLADO_CERRADO && esperaCerrado === undefined) {
+    // Se cerró: soltar el campo solo si sigue cerrado un momento (no por un aviso suelto mientras se anima).
+    esperaCerrado = window.setTimeout(() => {
+      esperaCerrado = undefined;
+      const v = window.visualViewport;
+      if (!v || altoSinTeclado - v.height >= TECLADO_CERRADO) return;
+      tecladoAbierto = false;
+      const activo = document.activeElement;
+      if (esCampoDeTexto(activo)) (activo as HTMLElement).blur();
+    }, 350);
   }
+}
+
+// Altura del teclado de la última vez (incluye la barra de autocompletar del iPhone). Se recuerda en el
+// teléfono para acertar desde el primer toque; si no se sabe, se calcula media pantalla.
+const CLAVE_TECLADO = 'mirra_alto_teclado';
+let altoTeclado = 0;
+function recordarTeclado(alto: number) {
+  if (Math.abs(alto - altoTeclado) < 4) return;
+  altoTeclado = alto;
+  try { localStorage.setItem(CLAVE_TECLADO, String(Math.round(alto))); } catch { /* sin espacio: no importa */ }
+}
+function tecladoEsperado(): number {
+  if (!altoTeclado) {
+    try { altoTeclado = Number(localStorage.getItem(CLAVE_TECLADO)) || 0; } catch { /* nada */ }
+  }
+  return altoTeclado > 150 ? altoTeclado : Math.round(window.innerHeight * 0.5);
+}
+
+function contenedorDesplazable(el: Element): HTMLElement | null {
+  let n = el.parentElement;
+  while (n && n !== document.body) {
+    if (/(auto|scroll)/.test(window.getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1) return n;
+    n = n.parentElement;
+  }
+  return null;
+}
+
+// Al tocar un campo, ANTES de que suba el teclado: si va a quedar tapado, la ventana lo sube ya (sin animación)
+// a donde el teclado no llega. Así el iPhone no necesita correr la pantalla para mostrarlo (eso era el
+// "sube y vuelve a bajar" al tocar la cédula en la tienda real, con la barra de autocompletar).
+function adelantarCampo(el: HTMLElement) {
+  // Solo en pantallas táctiles (teléfono, tablet): en la PC no sale teclado en pantalla y el contenido saltaría.
+  if (!window.matchMedia('(pointer: coarse)').matches) return;
+  const vv = window.visualViewport;
+  const visible = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  // Con el teclado ya abierto (pasando de un campo a otro) lo visible ya lo descuenta.
+  const limite = (tecladoAbierto ? visible : visible - tecladoEsperado()) - 32;
+  const r = el.getBoundingClientRect();
+  if (r.bottom <= limite) return;
+  const caja = contenedorDesplazable(el);
+  if (!caja) return; // fijo abajo (ej. el cupón): ahí el iPhone corre la pantalla una sola vez
+  caja.scrollTop += r.bottom - limite;
 }
 
 // Lleva el campo que tiene el foco a la vista, en el medio del espacio que deja el teclado
@@ -77,8 +136,9 @@ function mostrarCampo() {
     const r = (activo as HTMLElement).getBoundingClientRect();
     const arriba = vv ? vv.offsetTop : 0;
     const abajo = vv ? vv.offsetTop + vv.height : window.innerHeight;
-    // Solo si está tapado o muy pegado al borde; si ya se ve bien, no se mueve nada.
-    if (r.top < arriba + 60 || r.bottom > abajo - 24) (activo as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
+    // Solo si de verdad quedó tapado. Si se ve (casi siempre el iPhone ya corrió la pantalla para mostrarlo),
+    // no se mueve nada: centrarlo otra vez después de eso era un segundo movimiento ("sube y vuelve a bajar").
+    if (r.top < arriba - 1 || r.bottom > abajo + 1) (activo as HTMLElement).scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, 220);
 }
 
@@ -92,6 +152,7 @@ function seguirVisible(activo: boolean) {
   } else {
     vv.removeEventListener('resize', medirVisible);
     vv.removeEventListener('scroll', medirVisible);
+    if (esperaCerrado !== undefined) { window.clearTimeout(esperaCerrado); esperaCerrado = undefined; }
     document.documentElement.style.removeProperty('--vv-top');
     document.documentElement.style.removeProperty('--vv-alto');
   }
@@ -119,6 +180,7 @@ function pegar() {
   if (pegada || !guardado) return;
   pegada = true;
   tecladoAbierto = false;
+  altoSinTeclado = window.visualViewport?.height ?? window.innerHeight;
   seguirVisible(true);
   document.addEventListener('touchmove', frenarDeslizar, { passive: false });
   const b = document.body.style;
@@ -148,6 +210,7 @@ function alEnfocar(e: FocusEvent) {
   if (espera !== undefined) { window.clearTimeout(espera); espera = undefined; }
   if (esCampoDeTexto(e.target as Element)) {
     pegar();
+    adelantarCampo(e.target as HTMLElement);
     if (tecladoAbierto) mostrarCampo(); // de un campo a otro con el teclado ya abierto
   }
 }
