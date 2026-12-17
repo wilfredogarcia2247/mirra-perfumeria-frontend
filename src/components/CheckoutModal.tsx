@@ -6,6 +6,7 @@ import { etiquetasParaEnviar } from '@/lib/setsPedido';
 import { createPedidoVentaPublic, getFormulas, getProducto, getSucursalesActivas, getTasaActiva, getToken, lookupClienteByCedula, Sucursal } from '@/integrations/api';
 import { ESTADOS_VENEZUELA, OTRA_CIUDAD, ciudadesDe } from '@/lib/venezuela';
 import { enlaceWhatsappPedido } from '@/lib/pedidoWhatsapp';
+import { medirPedido } from '@/lib/analytics';
 import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 
 type FulfillmentType = 'tienda' | 'envio_nacional' | 'delivery';
@@ -826,6 +827,7 @@ export default function CheckoutModal({
 
     try {
       const created = await createPedidoVentaPublic(payload);
+      medirPedido(created?.id, items, cartTotal);
       // comprobar cambios de precio
       try {
         const sentMap = new Map<number, any>();

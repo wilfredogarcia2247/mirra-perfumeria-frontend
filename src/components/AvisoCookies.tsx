@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 // Aviso de cookies de la tienda: sale una sola vez por teléfono/navegador.
-// Solo informa (no bloquea Google Ads). Queda debajo del carrito y del checkout (z-50).
+// Solo informa (no bloquea Google Ads ni Google Analytics). Queda debajo del carrito y del checkout (z-50).
 const CLAVE = 'mirra_aviso_cookies';
 
 export default function AvisoCookies() {
@@ -33,7 +33,7 @@ export default function AvisoCookies() {
     >
       <p className="min-w-0 text-xs leading-snug text-mirra-suave">
         <span aria-hidden="true">🍪 </span>
-        Usamos cookies para guardar tu carrito y medir nuestros anuncios.{' '}
+        Usamos cookies para guardar tu carrito y medir las visitas y nuestros anuncios.{' '}
         <Link to="/privacidad#cookies" className="font-semibold text-mirra-tinta underline underline-offset-2">Ver más</Link>
       </p>
       <button type="button" onClick={entendido} className="shrink-0 rounded-[10px] bg-mirra-tinta px-3.5 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-black">

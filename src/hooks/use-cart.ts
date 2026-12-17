@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { Product } from '@/lib/types';
 import { presentacionesDe } from '@/lib/catalog';
+import { medirAgregar } from '@/lib/analytics';
 
 export interface CartItem {
   key: string; // composite key: `${productoId}:${tamanoId || ''}`
@@ -141,6 +142,7 @@ export function useCart() {
       copy[idx] = { ...copy[idx], qty: copy[idx].qty + qty, product };
       return copy;
     });
+    medirAgregar(product, qty);
     return null;
   }, []);
 

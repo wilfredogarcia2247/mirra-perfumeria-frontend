@@ -15,6 +15,7 @@ import useCart, { CartItem, avisoSinEsencia } from '@/hooks/use-cart';
 import { Product } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
 import { trackCatalogPageView } from '@/lib/google-ads';
+import { contarPagina, medirInicioPedido, medirPerfume } from '@/lib/analytics';
 import { toast } from 'sonner';
 import { SLUG_FAVORITOS, useFavoritos } from '@/lib/favoritos';
 import { COLECCIONES, type SlugColeccion } from '@/lib/colecciones';
@@ -187,6 +188,8 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
       const inspirado = ficha?.inspirado_en?.trim();
       window.history.replaceState(window.history.state, '', `/perfume/${slugPerfume(perfumeAbierto)}`);
       document.title = `${nombre}${inspirado ? `, inspirado en ${inspirado}` : ''} | Mirra Perfumería`;
+      contarPagina();
+      medirPerfume(perfumeAbierto);
     } else if (direccionAntes.current) {
       const antes = direccionAntes.current;
       direccionAntes.current = null;
@@ -1581,6 +1584,7 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
                         if (deliveryReview) {
                           setConfirmOrderRequest((request) => request + 1);
                         } else {
+                          medirInicioPedido(cartItems, totalCarrito);
                           setIsCheckoutOpen(true);
                         }
                       }}
@@ -1628,6 +1632,7 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
             </p>
             <a
               href={pedidoRecibido.whatsappUrl}
+              data-medir="pedido"
               className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-5 py-3.5 text-base font-bold text-white shadow-lg transition hover:bg-[#1ebe5b] active:scale-[0.98]"
             >
               <MessageCircle className="h-5 w-5" />

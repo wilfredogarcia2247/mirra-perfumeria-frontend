@@ -9,7 +9,7 @@ import useCart from '@/hooks/use-cart';
 // con líneas finas; en PC el índice "En esta página" queda fijo a la izquierda.
 // Al cambiar un texto, actualizar ACTUALIZADO.
 
-const ACTUALIZADO = '13 de noviembre de 2026';
+const ACTUALIZADO = '16 de diciembre de 2026';
 const EMPRESA = 'Mirra Perfumeria VE, C.A.';
 const RIF = 'J-508277660';
 const CORREO = 'mirraperfumeriave@gmail.com';
@@ -201,7 +201,8 @@ const PRIVACIDAD: Seccion[] = [
       <Lista>
         <li>Guardamos tu carrito en tu teléfono para que no se pierda si cierras la página.</li>
         <li>
-          Usamos <b>cookies de Google</b> para saber si nuestros anuncios traen visitas. Google puede usarlas según{' '}
+          Usamos <b>cookies de Google</b> para saber cuántas personas visitan la tienda, qué perfumes miran y si nuestros
+          anuncios traen visitas. No le enviamos tu nombre, cédula, teléfono ni dirección. Google puede usarlas según{' '}
           <a href="https://policies.google.com/technologies/ads?hl=es" target="_blank" rel="noopener noreferrer" className={enlace}>su propia política</a>.
         </li>
         <li>Puedes borrarlas cuando quieras desde la configuración de tu navegador.</li>
