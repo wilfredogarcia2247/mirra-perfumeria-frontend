@@ -28,6 +28,9 @@ import RecomprasReport from '@/components/RecomprasReport';
 import ComparativoReport from '@/components/ComparativoReport';
 import RentabilidadReport from '@/components/RentabilidadReport';
 import RankingFraganciasReport from '@/components/RankingFraganciasReport';
+import CuadreCobros from '@/components/CuadreCobros';
+import CuadreBancamiga from '@/components/CuadreBancamiga';
+import CopiarCierre from '@/components/CopiarCierre';
 
 type ReportSlug =
   | 'resumen-general'
@@ -249,6 +252,10 @@ export default function Reportes() {
 }
 
 function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
+  // Cierre diario → Cuadre de cobros: quién puede anotar los deliverys en Contabilidad
+  const { token: tokenSesion } = useAuth();
+  const { hasPermission: tienePermiso } = usePermissions();
+  const puedeAnotarGastos = esAdmin(tokenSesion) || tienePermiso('contabilidad') || tienePermiso('gastos_registrar');
   const location = useLocation();
   const selectedReport = getReportSlug(location.pathname);
   // Al tocar un reporte de la lista, bajar hasta donde empieza (en el teléfono la lista es larga)
@@ -288,6 +295,7 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
   const [fechaCierre, setFechaCierre] = useState(getTodayDateValue);
   const [cierreDiario, setCierreDiario] = useState<any>(null);
   const [cierreError, setCierreError] = useState('');
+  const [cierreRecarga, setCierreRecarga] = useState(0);
   const [fechaInicio, setFechaInicio] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -347,7 +355,7 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
 
     void loadDailyClose();
     return () => { cancelled = true; };
-  }, [selectedReport, fechaCierre]);
+  }, [selectedReport, fechaCierre, cierreRecarga]);
 
   useEffect(() => {
     if (selectedReport !== 'ventas-metodo') return;
@@ -998,6 +1006,7 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
               {cierreError && <p role="alert" className="text-sm text-destructive">{cierreError}</p>}
               {!cierreError && close && (
                 <>
+                  <CopiarCierre close={close} fecha={fechaCierre} />
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                     <Card><CardContent className="p-4"><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Pedidos vendidos</p><p className="mt-2 text-2xl font-semibold tabular-nums">{close.cantidad_pedidos}</p><p className="mt-1 text-xs text-muted-foreground">Completados con pago</p></CardContent></Card>
                     {amountRows.map((row) => (
@@ -1010,6 +1019,15 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
                       </Card>
                     ))}
                   </div>
+
+                  {close.cuadre && (
+                    <CuadreCobros
+                      cuadre={close.cuadre}
+                      puedeAnotar={puedeAnotarGastos}
+                      onAnotado={() => setCierreRecarga((n) => n + 1)}
+                    />
+                  )}
+                  <CuadreBancamiga key={fechaCierre} fechaCierre={fechaCierre} />
 
                   {close.pedidos_sin_tasa > 0 && (
                     <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -1069,6 +1087,26 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
                             </div>
                           ))}
                         </div>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  {close.por_cobrar?.cantidad_pedidos > 0 && (
+                    <Card className="border-sky-200 bg-sky-50/40">
+                      <CardHeader className="border-b border-sky-200/70 pb-3">
+                        <CardTitle className="text-base font-medium">📋 Cuentas por cobrar (entregados sin pago)</CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                          Se entregaron {close.por_cobrar.unidades} perfume(s) en {close.por_cobrar.cantidad_pedidos} pedido(s) por {formatCloseUsd(close.por_cobrar.valor_usd)} · {formatCloseBs(close.por_cobrar.valor_bs)}.
+                          Pasan a vendidos cuando se registre el pago.
+                        </p>
+                      </CardHeader>
+                      <CardContent className="space-y-2 pt-4">
+                        {(close.por_cobrar.pedidos || []).map((pedido: any) => (
+                          <div key={pedido.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-sky-200 bg-white px-3 py-2 text-sm">
+                            <Link to={`/pedidos?pedido=${pedido.id}`} className="font-medium underline underline-offset-2">Pedido #{pedido.id} · {pedido.cliente}</Link>
+                            <span className="tabular-nums text-muted-foreground">{pedido.unidades} perfume(s) · {formatCloseUsd(pedido.valor_usd)}</span>
+                          </div>
+                        ))}
                       </CardContent>
                     </Card>
                   )}

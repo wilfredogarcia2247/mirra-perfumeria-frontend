@@ -190,6 +190,21 @@ export async function getCierreDiario(fecha: string) {
   return apiFetch(`/pedidos-venta/cierre-diario?${params.toString()}`);
 }
 
+// Pedido entregado sin pago: "por cobrar" (lo paga después) o regalía (backend services/porCobrar.js)
+export async function marcarPedidoPorCobrar(id: number | string, porCobrar: boolean) {
+  return apiFetch(`/pedidos-venta/${id}/por-cobrar`, { method: 'PATCH', body: JSON.stringify({ por_cobrar: porCobrar }) });
+}
+
+// Cierre diario → comparar con los movimientos de Bancamiga (filas de la tabla del archivo; no se guarda)
+export async function compararConBancamiga(filas: string[][]) {
+  return apiFetch('/pedidos-venta/cierre-diario/banco', { method: 'POST', body: JSON.stringify({ filas }) });
+}
+
+// Cierre diario → Cuadre de cobros: anota en Contabilidad los deliverys de ese día que faltan (un solo gasto)
+export async function anotarDeliverysDelDia(fecha: string): Promise<{ gasto_id: number; cantidad: number; usd: number; bs: number }> {
+  return apiFetch('/contabilidad/deliverys-del-dia', { method: 'POST', body: JSON.stringify({ fecha }) });
+}
+
 export async function getPedidosPaginated(page = 1, limit = 12, estado?: string, conCupon?: boolean) {
   let url = `/pedidos-venta/paginated?page=${page}&limit=${limit}`;
   if (estado) url += `&estado=${encodeURIComponent(estado)}`;

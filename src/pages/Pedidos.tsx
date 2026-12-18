@@ -4,10 +4,11 @@ import { lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
+import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, marcarPedidoPorCobrar, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { CasheaDelPedido } from '@/components/CasheaCobro';
 import { PagosDelPedido } from '@/components/PagosDelPedido';
+import { ElegirSinPago, MarcaSinPago, type TipoSinPago } from '@/components/PorCobrar';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
 import EditarEntregaDialog from '@/components/EditarEntregaDialog';
@@ -1881,6 +1882,15 @@ export default function Pedidos() {
     setShowPaymentInline(true);
   }
 
+  // "Completar sin registrar pago": pregunta si es regalía o queda por cobrar (components/PorCobrar.tsx)
+  const [elegirSinPago, setElegirSinPago] = useState<null | ((tipo: TipoSinPago | null) => void)>(null);
+  const preguntarSinPago = () => new Promise<TipoSinPago | null>((resolve) => {
+    setElegirSinPago(() => (tipo: TipoSinPago | null) => {
+      setElegirSinPago(null);
+      resolve(tipo);
+    });
+  });
+
   async function completarSinPago() {
     if (!selectedPedido?.id) return;
     if (!selectedPedido?.id) return;
@@ -1888,6 +1898,9 @@ export default function Pedidos() {
       toast.error('Guarda los ajustes antes de completar el pedido');
       return;
     }
+    // Primero la pregunta: si toca "Volver" no se produce ni se cambia nada
+    const tipoSinPago = await preguntarSinPago();
+    if (!tipoSinPago) return;
 
     // Intentar completar órdenes de producción existentes asociadas al pedido.
     // Esto cubre casos donde la orden existe pero está en estado 'Pendiente' en la BD.
@@ -2074,22 +2087,30 @@ export default function Pedidos() {
       // No abortamos la operación: permitimos intentar completar el pedido aun cuando no se pudo verificar
     }
 
-    const ok = window.confirm('¿Seguro que deseas marcar este pedido como COMPLETADO sin registrar pago?');
-    if (!ok) return;
     setCompleting(true);
     try {
       const resp = await completarPedidoVenta(selectedPedido.id);
+      let porCobrar = false;
+      if (tipoSinPago === 'por_cobrar') {
+        try {
+          await marcarPedidoPorCobrar(selectedPedido.id, true);
+          porCobrar = true;
+        } catch (errMarca) {
+          toast.error('Se completó, pero no se pudo marcar "por cobrar". Ábrelo y toca "Cambiar a por cobrar".');
+        }
+      }
       const total_base = roundMoney(resp?.total_base ?? selectedPedido.total_base ?? selectedPedido.total ?? 0);
       const total_descuentos = roundMoney(resp?.total_descuentos ?? selectedPedido.total_descuentos ?? 0);
       const total_recargos = roundMoney(resp?.total_recargos ?? selectedPedido.total_recargos ?? 0);
       const total_final = roundMoney(resp?.total_final ?? resp?.total ?? selectedPedido.total_final ?? selectedPedido.total ?? 0);
-      toast.success('Pedido completado');
+      toast.success(porCobrar ? 'Pedido completado · queda por cobrar' : 'Pedido completado');
       const currentId = selectedPedido.id;
       setSelectedPedido((s: any) => {
         if (!s || s.id !== currentId) return s;
         return {
           ...s,
           estado: 'Completado',
+          por_cobrar: porCobrar,
           ajustes: Array.isArray(resp?.ajustes) ? resp.ajustes : s.ajustes,
           total_base,
           total_descuentos,
@@ -2538,6 +2559,14 @@ export default function Pedidos() {
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><FileText className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.cedula || selectedPedido.cliente_cedula || '-'}</span>
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><Phone className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.telefono || selectedPedido.cliente_telefono || '-'}</span>
                     <span className="rounded-full border border-border bg-card px-2.5 py-1">Tasa: {(fmtTasa(selectedPedido) || 0).toFixed(4)}</span>
+                    {String(selectedPedido.estado || '').toLowerCase() === 'completado'
+                      && ![...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => Number(p?.monto) > 0) && (
+                      <MarcaSinPago
+                        pedidoId={Number(selectedPedido.id)}
+                        porCobrar={selectedPedido.por_cobrar === true}
+                        onCambio={(v) => setSelectedPedido((s: any) => (s && s.id === selectedPedido.id ? { ...s, por_cobrar: v } : s))}
+                      />
+                    )}
                     {[...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && <CasheaDelPedido pedidoId={Number(selectedPedido.id)} />}
                   </div>
                 ) : (
@@ -3497,6 +3526,7 @@ export default function Pedidos() {
           </DialogContent>
         </Dialog>
 
+        <ElegirSinPago abierto={!!elegirSinPago} onElegir={(tipo) => elegirSinPago?.(tipo)} />
         {/* Modal de confirmación para eliminar línea */}
         <Dialog open={deleteModalOpen} onOpenChange={setDeleteModalOpen}>
           <DialogContent className="max-w-md bg-white rounded-lg shadow-lg border">
