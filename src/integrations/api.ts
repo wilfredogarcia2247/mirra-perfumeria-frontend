@@ -195,9 +195,14 @@ export async function marcarPedidoPorCobrar(id: number | string, porCobrar: bool
   return apiFetch(`/pedidos-venta/${id}/por-cobrar`, { method: 'PATCH', body: JSON.stringify({ por_cobrar: porCobrar }) });
 }
 
-// Cierre diario → comparar con los movimientos de Bancamiga (filas de la tabla del archivo; no se guarda)
-export async function compararConBancamiga(filas: string[][]) {
-  return apiFetch('/pedidos-venta/cierre-diario/banco', { method: 'POST', body: JSON.stringify({ filas }) });
+// Cierre diario → comparar con los movimientos de Bancamiga (filas de la tabla del archivo; se guardan por día)
+export async function compararConBancamiga(filas: string[][], fecha: string) {
+  return apiFetch('/pedidos-venta/cierre-diario/banco', { method: 'POST', body: JSON.stringify({ filas, fecha }) });
+}
+
+// Cierre diario → comparación con los movimientos de Bancamiga ya guardados de ese día (null si no hay)
+export async function bancamigaGuardado(fecha: string) {
+  return apiFetch(`/pedidos-venta/cierre-diario/banco?fecha=${encodeURIComponent(fecha)}`);
 }
 
 // Cierre diario → Cuadre de cobros: anota en Contabilidad los deliverys de ese día que faltan (un solo gasto)
@@ -757,6 +762,14 @@ export async function registrarDepositoCashea(datos: any) {
 export async function deshacerDepositoCashea(id: number) {
   return apiFetch(`/pagos/cashea/depositos/${id}`, { method: 'DELETE' });
 }
+// Corregir un pago ya anotado (permiso "Corregir pagos"; se guarda el motivo y cómo estaba)
+export async function corregirPago(pagoId: number, datos: { banco_id: number; forma_pago_id: number; monto: number; referencia: string; dia?: string; motivo: string }) {
+  return apiFetch(`/pagos/${pagoId}/corregir`, { method: 'PUT', body: JSON.stringify(datos) });
+}
+export async function getCorreccionesDePedido(pedidoId: number) {
+  return apiFetch(`/pagos/correcciones/pedido/${pedidoId}`);
+}
+
 export async function getCasheaDePedido(pedidoId: number) {
   return apiFetch(`/pagos/cashea/pedido/${pedidoId}`);
 }

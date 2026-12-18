@@ -8,6 +8,7 @@ import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVe
 import PaymentByBank from '@/components/PaymentByBank';
 import { CasheaDelPedido } from '@/components/CasheaCobro';
 import { PagosDelPedido } from '@/components/PagosDelPedido';
+import { usePuedeCorregirPagos } from '@/hooks/use-corregir-pagos';
 import { ElegirSinPago, MarcaSinPago, type TipoSinPago } from '@/components/PorCobrar';
 import { parseApiError, getImageUrl } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, Loader2, User, Phone, FileText, TicketPercent, ClipboardCopy, Store, Truck, Bike, Pencil, Search } from 'lucide-react';
@@ -838,6 +839,18 @@ export default function Pedidos() {
   const [showPaymentInline, setShowPaymentInline] = useState(false);
   // Mostrar vista de solo lectura de pagos para pedidos completados
   const [showPaymentsView, setShowPaymentsView] = useState(false);
+  // Llevar "Ver pagos" a la vista
+  const irAPagos = () => {
+    const panel = document.getElementById('payments-view-panel');
+    const container = document.getElementById('modal-scroll-container');
+    // En teléfono se desliza todo el detalle (no esta zona): ahí basta con llevar el panel a la vista
+    if (panel && container && container.scrollHeight > container.clientHeight) {
+      container.scrollTo({ top: panel.offsetTop - container.offsetTop - 16, behavior: 'smooth' });
+    } else if (panel) {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+  const puedeCorregirPagos = usePuedeCorregirPagos();
   // Estados para registrar un pago directo (útil para pedidos ya completados)
   const [directMonto, setDirectMonto] = useState<string>('');
   const [directReferencia, setDirectReferencia] = useState<string>('');
@@ -1802,9 +1815,12 @@ export default function Pedidos() {
   useEffect(() => {
     const n = Number(paramsUrl.get('pedido'));
     if (!Number.isInteger(n) || n <= 0) return;
-    openDetalle(n);
+    // &ver=pagos (desde Comparar con Bancamiga): abre también "Ver pagos" para corregir
+    const verPagos = paramsUrl.get('ver') === 'pagos';
+    openDetalle(n).then(() => { if (verPagos) { setShowPaymentsView(true); setTimeout(irAPagos, 400); } });
     const siguiente = new URLSearchParams(paramsUrl);
     siguiente.delete('pedido');
+    siguiente.delete('ver');
     setParamsUrl(siguiente, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramsUrl]);
@@ -3047,6 +3063,21 @@ export default function Pedidos() {
                       pagos={((selectedPedido.pagos || selectedPedido.pagos_venta || selectedPedido.payments) || []) as any[]}
                       total={persistedTotals.final}
                       onCerrar={() => setShowPaymentsView(false)}
+                      puedeCorregir={puedeCorregirPagos}
+                      bancos={directBancos as any[]}
+                      formas={directFormas as any[]}
+                      onCorregido={async () => {
+                        toast.success('Pago corregido');
+                        const id = Number(selectedPedido.id);
+                        const fresh = await getPedidoVenta(id);
+                        try {
+                          const pagos = await getPagosByPedido(id);
+                          if (Array.isArray(pagos)) fresh.pagos = pagos;
+                          else if (pagos && Array.isArray((pagos as any).data)) fresh.pagos = (pagos as any).data;
+                        } catch (e) { console.debug(e); }
+                        setSelectedPedido(fresh);
+                        try { await refreshPagosMap(); } catch (e) { console.debug(e); }
+                      }}
                     />
                   )}
 
@@ -3490,16 +3521,7 @@ export default function Pedidos() {
                         setShowPaymentsView(false);
                       } else {
                         setShowPaymentsView(true);
-                        setTimeout(() => {
-                          const panel = document.getElementById('payments-view-panel');
-                          const container = document.getElementById('modal-scroll-container');
-                          // En teléfono se desliza todo el detalle (no esta zona): ahí basta con llevar el panel a la vista
-                          if (panel && container && container.scrollHeight > container.clientHeight) {
-                            container.scrollTo({ top: panel.offsetTop - container.offsetTop - 16, behavior: 'smooth' });
-                          } else if (panel) {
-                            panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }
-                        }, 50);
+                        setTimeout(irAPagos, 50);
                       }
                     }}>
                       {showPaymentsView ? 'Ocultar pagos' : 'Ver pagos'}

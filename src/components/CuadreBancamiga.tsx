@@ -1,11 +1,11 @@
 // Cierre diario → comparar con los movimientos de Bancamiga (backend services/cuadreBancamiga.js).
 // El archivo que da Bancamiga (.xls) es una tabla HTML: aquí se leen sus filas y solo se mandan los textos.
-// No se guarda nada.
-import { useRef, useState } from 'react';
+// Los movimientos quedan guardados por día: al volver al cierre de ese día, la comparación sale sola.
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { compararConBancamiga } from '@/integrations/api';
+import { bancamigaGuardado, compararConBancamiga } from '@/integrations/api';
 
 type PagoPanel = { pago_id: number; pedido_id: number | null; cliente: string | null; estado: string | null; dia: string; monto: number; referencia: string };
 type Entrada = { fecha: string; referencia: string; concepto: string; monto: number };
@@ -21,15 +21,17 @@ export type ResultadoBancamiga = {
   no_en_banco: (PagoPanel & { nota: string | null })[];
   no_anotados: (Entrada & { anotado_otro_dia: PagoPanel | null; anotado_otro_banco: (PagoPanel & { banco: string; forma: string | null }) | null })[];
   comision: { banco_bs: number; contabilidad_bs: number | null };
+  guardado?: { nuevos: number; total_archivo: number; subido: { por: string | null; en: string } | null };
 };
 
 const bs = (v: number) => `Bs ${Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const dia = (f: string) => { const [a, m, d] = f.split('-'); return `${d}-${m}-${a}`; };
+const cuando = (t: string) => { const [f, h] = t.split(' '); return `${dia(f)} a las ${h}`; };
 const finRef = (r: string) => (r && r.length > 6 ? `…${r.slice(-6)}` : r || 'sin referencia');
 
 function Pedido({ id, cliente }: { id: number | null; cliente?: string | null }) {
   if (id == null) return <span className="font-medium">Sin pedido</span>;
-  return <><Link to={`/pedidos?pedido=${id}`} className="font-medium underline underline-offset-2">Pedido #{id}</Link>{cliente ? ` · ${cliente}` : ''}</>;
+  return <><Link to={`/pedidos?pedido=${id}&ver=pagos`} className="font-medium underline underline-offset-2">Pedido #{id}</Link>{cliente ? ` · ${cliente}` : ''}</>;
 }
 
 /** Lee la tabla del archivo de Bancamiga: cada fila, los textos de sus celdas. */
@@ -47,15 +49,28 @@ export default function CuadreBancamiga({ fechaCierre }: { fechaCierre: string }
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
   const [r, setR] = useState<ResultadoBancamiga | null>(null);
+  const [recienSubido, setRecienSubido] = useState(false);
+  const [buscando, setBuscando] = useState(true);
+
+  // Al abrir el cierre de un día: lo que ya se subió de ese día
+  useEffect(() => {
+    let vivo = true;
+    setBuscando(true);
+    bancamigaGuardado(fechaCierre)
+      .then((x: { resultado: ResultadoBancamiga | null }) => { if (vivo && x?.resultado) setR(x.resultado); })
+      .catch(() => { /* si falla, se puede subir el archivo igual */ })
+      .finally(() => { if (vivo) setBuscando(false); });
+    return () => { vivo = false; };
+  }, [fechaCierre]);
 
   const subir = async (archivo: File | undefined) => {
     if (!archivo) return;
     setCargando(true);
     setError('');
-    setR(null);
     try {
       const filas = await leerArchivo(archivo);
-      setR(await compararConBancamiga(filas));
+      setR(await compararConBancamiga(filas, fechaCierre));
+      setRecienSubido(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo leer el archivo');
     } finally {
@@ -72,7 +87,7 @@ export default function CuadreBancamiga({ fechaCierre }: { fechaCierre: string }
       <CardHeader className="border-b border-border/60 pb-3">
         <CardTitle className="text-base font-medium">Comparar con Bancamiga</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Descarga los movimientos del día en la banca en línea de Bancamiga y súbelos aquí: el panel revisa que cada pago anotado haya llegado al banco. El archivo no se guarda.
+          Descarga los movimientos del día en la banca en línea de Bancamiga y súbelos aquí: el panel revisa que cada pago anotado haya llegado al banco. Los movimientos quedan guardados: al volver a este día no hay que subirlos otra vez.
         </p>
       </CardHeader>
       <CardContent className="space-y-4 pt-4">
@@ -83,8 +98,16 @@ export default function CuadreBancamiga({ fechaCierre }: { fechaCierre: string }
           className="hidden"
           onChange={(e) => subir(e.target.files?.[0])}
         />
-        <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={cargando} onClick={() => entrada.current?.click()}>
-          {cargando ? 'Comparando…' : r ? 'Subir otro archivo' : 'Subir movimientos de Bancamiga'}
+        {r?.guardado?.subido && (
+          <p className="text-xs text-muted-foreground">
+            {recienSubido
+              ? `Guardado: ${r.guardado.nuevos === 0 ? 'este archivo ya estaba subido, no se repitió nada' : `${r.guardado.nuevos} movimiento${r.guardado.nuevos === 1 ? '' : 's'} nuevo${r.guardado.nuevos === 1 ? '' : 's'}`}.`
+              : 'Movimientos de Bancamiga guardados'}
+            {' · '}subido{r.guardado.subido.por ? ` por ${r.guardado.subido.por}` : ''} el {cuando(r.guardado.subido.en)}
+          </p>
+        )}
+        <Button variant="outline" className="min-h-11 w-full sm:w-auto" disabled={cargando || buscando} onClick={() => entrada.current?.click()}>
+          {cargando ? 'Comparando…' : buscando ? 'Buscando lo guardado…' : r ? 'Subir otro archivo' : 'Subir movimientos de Bancamiga'}
         </Button>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
 
