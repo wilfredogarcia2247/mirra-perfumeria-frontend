@@ -7,6 +7,8 @@ import { createPedidoVentaPublic, getFormulas, getProducto, getSucursalesActivas
 import { ESTADOS_VENEZUELA, OTRA_CIUDAD, ciudadesDe } from '@/lib/venezuela';
 import { enlaceWhatsappPedido } from '@/lib/pedidoWhatsapp';
 import { medirPedido } from '@/lib/analytics';
+import FotoProducto from '@/components/FotoProducto';
+import { mlDeNombre } from '@/lib/fichaTienda';
 import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 
 type FulfillmentType = 'tienda' | 'envio_nacional' | 'delivery';
@@ -1229,8 +1231,10 @@ export default function CheckoutModal({
                   const unitPrice = getItemPrice(item);
                   return (
                     <div key={item.key} className="flex items-center gap-3 p-3">
-                      <img
-                        src={item.product.image_url || '/asset/muestra1.jpeg'}
+                      {/* Frasco Mirra del tamaño (nunca la foto vieja con el frasco original de la marca) */}
+                      <FotoProducto
+                        product={item.product}
+                        ml={mlDeNombre((item.product as any)?.tamano?.nombre)}
                         alt=""
                         className="h-14 w-14 shrink-0 rounded-lg border border-mirra-linea bg-mirra-fondo object-cover"
                       />

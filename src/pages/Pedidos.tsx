@@ -1,10 +1,38 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
+import { agruparPorSet, lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
+
+// Cantidad y tamaño de cada perfume resaltados (pedido del dueño 2026-12-21): rojo y negrita en la ventana del pedido,
+// negrita en "Copiar pedido". El tamaño se lee del nombre ("… Presentación 100ml").
+const ML_EN_NOMBRE = /(\d+(?:[.,]\d+)?\s*ml)\b/i;
+const ROJO_FUERTE = 'font-bold text-red-600';
+function NombreConMl({ nombre }: { nombre: string }) {
+  const partes = nombre.split(ML_EN_NOMBRE);
+  if (partes.length < 3) return <>{nombre}</>;
+  return <>{partes.map((t, i) => (i % 2 === 1 ? <span key={i} className={ROJO_FUERTE}>{t}</span> : t))}</>;
+}
+const nombreConMlNegrita = (nombre: string) => nombre.replace(ML_EN_NOMBRE, '*$1*');
+
+// Marca "🎁 Set para ella / para él" en la lista y en la ventana del pedido (pedido del dueño 2026-12-21):
+// para saber de un vistazo que el cliente compró el Set toda ocasión.
+function MarcaSet({ productos, className = '' }: { productos: any; className?: string }) {
+  if (!Array.isArray(productos) || productos.length === 0) return null;
+  const { sets } = agruparPorSet(productos, (l: any) => l?.set_etiqueta);
+  if (sets.length === 0) return null;
+  return (
+    <>
+      {sets.map((s) => (
+        <span key={s.etiqueta} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#b08a57]/60 bg-[#fbf5ea] px-1.5 py-[2px] text-[10.5px] font-semibold text-[#7a5c33] ${className}`}>
+          🎁 {NOMBRE_SET[s.etiqueta]}
+        </span>
+      ))}
+    </>
+  );
+}
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, marcarPedidoPorCobrar, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
+import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, marcarPedidoPorCobrar, completarPedidoAtomico, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { CasheaDelPedido } from '@/components/CasheaCobro';
 import { PagosDelPedido } from '@/components/PagosDelPedido';
@@ -100,6 +128,32 @@ const entregaInfo = (pedido: any): EntregaInfo | null => {
     return { etiqueta: 'Delivery', Icono: Bike, etiquetaClase: 'border border-pink-600/25 bg-pink-600/[0.06] text-pink-700', cajaClase: 'border-pink-600/20 bg-pink-600/[0.05] text-foreground' };
   }
   return { etiqueta: type, Icono: Truck, etiquetaClase: 'border border-border bg-card text-foreground', cajaClase: 'border-border bg-card text-foreground' };
+};
+
+// Cobrar primero, producir después: segunda etiqueta de los pendientes (la calcula el servidor)
+const ETIQUETAS_COBRO: Record<string, [string, boolean]> = {
+  sin_pago: ['Sin pago', false],
+  parcial: ['Pago parcial', false],
+  pagado: ['Pagado · por producir', true],
+  por_cobrar: ['Por cobrar · por producir', true],
+  regalia: ['Regalía · por producir', true],
+};
+function EtiquetaCobro({ pedido }: { pedido: any }) {
+  if (String(pedido?.estado || '').trim().toLowerCase() !== 'pendiente') return null;
+  const e = ETIQUETAS_COBRO[String(pedido?.detalle_cobro || '')];
+  if (!e) return null;
+  const [texto, producir] = e;
+  return (
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-[2px] text-[10.5px] font-medium ${producir ? 'border border-[#bcd3ef] bg-[#eef4fb] text-[#1f4f86]' : 'border border-amber-200 bg-amber-50 text-amber-800'}`}>{texto}</span>
+  );
+}
+// Filtros "Por cobrar" y "Por producir" = partes de Pendiente
+const FILTROS_COBRO: Record<string, string> = { 'Por cobrar': 'por_cobrar', 'Por producir': 'por_producir' };
+const coincideFiltro = (p: any, filtro: string) => {
+  if (!filtro) return true;
+  const cobro = FILTROS_COBRO[filtro];
+  if (cobro) return String(p?.estado || '').trim().toLowerCase() === 'pendiente' && p?.grupo_cobro === cobro;
+  return String(p?.estado || p?.status || '').toLowerCase() === filtro.toLowerCase();
 };
 
 // Fidelización: cuántos pedidos completados lleva el cliente y cuánto ha comprado (con descuentos, sin delivery)
@@ -285,7 +339,7 @@ export default function Pedidos() {
   const [limit] = useState(12);
   const [loading, setLoading] = useState(true);
   const [selectedStatus, setSelectedStatus] = useState<string>('');
-  const [stats, setStats] = useState({ todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0 });
+  const [stats, setStats] = useState({ todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0, porCobrar: 0, porProducir: 0 });
   // Filtro "solo pedidos con cupón" y resumen de descuentos aplicados
   const [conCupon, setConCupon] = useState(false);
   const [cuponesResumen, setCuponesResumen] = useState<any[]>([]);
@@ -361,6 +415,8 @@ export default function Pedidos() {
   const statusDotClass = (s: string) => {
     const k = s.toLowerCase();
     if (k === 'pendiente') return 'bg-amber-500';
+    if (k === 'por cobrar') return 'bg-amber-400';
+    if (k === 'por producir') return 'bg-[#1f4f86]';
     if (k === 'enviado') return 'bg-blue-500';
     if (k === 'completado') return 'bg-green-500';
     if (k === 'cancelado') return 'bg-red-500';
@@ -385,7 +441,9 @@ export default function Pedidos() {
         pendiente: res.Pendiente || 0,
         enviado: res.Enviado || 0,
         completado: res.Completado || 0,
-        cancelado: res.Cancelado || 0
+        cancelado: res.Cancelado || 0,
+        porCobrar: Number(res.PorCobrar || 0),
+        porProducir: Number(res.PorProducir || 0),
       });
       setCuponesTotales({
         pedidos: Number(res.CuponesAplicados || 0),
@@ -418,7 +476,8 @@ export default function Pedidos() {
         await fetchStats();
         await fetchCuponesResumen();
 
-        const res = await getPedidosPaginated(page, limit, selectedStatus || undefined, conCupon);
+        const cobroSel = FILTROS_COBRO[selectedStatus];
+        const res = await getPedidosPaginated(page, limit, cobroSel ? 'Pendiente' : (selectedStatus || undefined), conCupon, cobroSel);
         // Handle response structure: { data: [], total: 50, page: 1, limit: 12, totalPages: 5 }
         const list = Array.isArray(res) ? res : (res?.data || []);
         setPedidos(sortPedidosByDateDesc(list));
@@ -461,9 +520,7 @@ export default function Pedidos() {
         if (!vigente) return; // ya se escribió otra cosa
         const list = Array.isArray(res) ? res : (res?.data || (res && res.id ? [res] : []));
         setSearchResults(list);
-        const shown = selectedStatus
-          ? list.filter((p: any) => String(p?.estado || p?.status || '').toLowerCase() === selectedStatus.toLowerCase())
-          : list;
+        const shown = list.filter((p: any) => coincideFiltro(p, selectedStatus));
         const shownFinal = conCupon
           ? shown.filter((p: any) => Boolean(p?.cupon_codigo))
           : shown;
@@ -528,13 +585,17 @@ export default function Pedidos() {
   };
 
   // "Enviado" no se usa en la tienda (ningún botón lo marca); se quitó de las pestañas
-  const allStatuses = ['Pendiente', 'Completado', 'Cancelado'];
+  const allStatuses = ['Pendiente', 'Por cobrar', 'Por producir', 'Completado', 'Cancelado'];
   const searchStats = useMemo(() => {
-    const counts = { todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0 };
+    const counts = { todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0, porCobrar: 0, porProducir: 0 };
     for (const p of searchResults) {
       counts.todos += 1;
       const k = String(p?.estado || p?.status || '').toLowerCase();
-      if (k === 'pendiente') counts.pendiente += 1;
+      if (k === 'pendiente') {
+        counts.pendiente += 1;
+        if (p?.grupo_cobro === 'por_producir') counts.porProducir += 1;
+        else if (p?.grupo_cobro === 'por_cobrar') counts.porCobrar += 1;
+      }
       else if (k === 'enviado') counts.enviado += 1;
       else if (k === 'completado') counts.completado += 1;
       else if (k === 'cancelado') counts.cancelado += 1;
@@ -545,6 +606,8 @@ export default function Pedidos() {
   const countFor = (st: string) => {
     const k = st.toLowerCase();
     if (k === 'pendiente') return chipStats.pendiente;
+    if (k === 'por cobrar') return chipStats.porCobrar;
+    if (k === 'por producir') return chipStats.porProducir;
     if (k === 'enviado') return chipStats.enviado;
     if (k === 'completado') return chipStats.completado;
     if (k === 'cancelado') return chipStats.cancelado;
@@ -688,7 +751,8 @@ export default function Pedidos() {
     return { usd, bs: `${simbolo} ${converted.toFixed(2)}` };
   };
 
-  function isPedidoPaid(p: any) {
+  // Pagado = lo pagado llega al total (pagar de más también cuenta). En "salida" deja pagado y total en $.
+  function isPedidoPaid(p: any, salida?: { pagado: number; total: number }) {
     try {
       if (p?.pagado === true || p?.is_paid === true) return true;
 
@@ -709,8 +773,7 @@ export default function Pedidos() {
           p?.orderId;
         const pidNum = Number(candidate);
         if ((!pagos || pagos.length === 0) && pagosMap && Number.isFinite(pidNum) && pidNum > 0) {
-          const mapped = pagosMap[pidNum];
-          if (Array.isArray(mapped) && mapped.length > 0) return true;
+          // (antes cualquier pago aquí contaba como pagado completo; ahora se suman abajo)
         }
       } catch (e) {
         // ignore mapping errors
@@ -787,9 +850,11 @@ export default function Pedidos() {
 
       const tol = 0.05;
       if ((!Number.isFinite(sumEq) || sumEq === 0) && (!tasaVal || Number.isNaN(Number(tasaVal)))) {
-        return Number.isFinite(sumRawMonto) && Math.abs(sumRawMonto - expectedTotal) <= tol;
+        if (salida) { salida.pagado = sumRawMonto; salida.total = expectedTotal; }
+        return Number.isFinite(sumRawMonto) && sumRawMonto >= expectedTotal - tol;
       }
-      return Number.isFinite(sumEq) && Math.abs(sumEq - expectedTotal) <= tol;
+      if (salida) { salida.pagado = sumEq; salida.total = expectedTotal; }
+      return Number.isFinite(sumEq) && sumEq >= expectedTotal - tol;
     } catch (e) {
       return false;
     }
@@ -839,6 +904,38 @@ export default function Pedidos() {
   const [showPaymentInline, setShowPaymentInline] = useState(false);
   // Mostrar vista de solo lectura de pagos para pedidos completados
   const [showPaymentsView, setShowPaymentsView] = useState(false);
+  // Cobrar primero, producir después (2026-12-21, decisión del dueño): la ventana va en dos partes,
+  // "1. Pago" (se guarda el pago o se marca Por cobrar / Regalía) y "2. Producción" (producir y completar).
+  // El servidor revisa lo mismo (services/cobroPrimero.js del backend).
+  const [parteVentana, setParteVentana] = useState<'pago' | 'prod'>('pago');
+  const [completandoProduccion, setCompletandoProduccion] = useState(false);
+  const pagosDelSeleccionado: any[] = selectedPedido ? [...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])] : [];
+  const tienePagos = pagosDelSeleccionado.some((p: any) => Number(p?.monto) > 0);
+  const estadoSel = String(selectedPedido?.estado || '').trim().toLowerCase();
+  const esCompletadoSel = estadoSel.startsWith('complet');
+  const esCanceladoSel = estadoSel.startsWith('cancel');
+  const cuentaPago = { pagado: 0, total: 0 };
+  const pagadoCompleto = selectedPedido ? isPedidoPaid(selectedPedido, cuentaPago) : false;
+  // Pagó de más (p. ej. quitaron un perfume después de pagar): se avisa, pero se puede producir
+  const pagoDeMas = tienePagos && cuentaPago.total > 0 && cuentaPago.pagado > cuentaPago.total + 0.05 ? roundMoney(cuentaPago.pagado - cuentaPago.total) : 0;
+  // Con Cashea no se cambian los perfumes (el servidor también lo bloquea)
+  const tieneCashea = pagosDelSeleccionado.some((p: any) => Boolean(p?.cashea_parte));
+  const puedeCambiarPerfumes = !esCanceladoSel && !esCompletadoSel && !tieneCashea;
+  const marcadoSinPago = !tienePagos && (selectedPedido?.por_cobrar === true || selectedPedido?.regalia === true);
+  const puedeProducir = !esCanceladoSel && !esCompletadoSel && (pagadoCompleto || selectedPedido?.por_cobrar === true || selectedPedido?.regalia === true);
+  const enPago = esCanceladoSel || parteVentana === 'pago';
+  const etiquetaEstado = !selectedPedido || esCompletadoSel || esCanceladoSel ? String(selectedPedido?.estado || '')
+    : pagadoCompleto ? 'Pagado · por producir'
+      : selectedPedido.por_cobrar === true ? 'Por cobrar · por producir'
+        : selectedPedido.regalia === true ? 'Regalía · por producir'
+          : String(selectedPedido.estado || '');
+  // Al abrir un pedido: si ya está pagado o marcado, se abre en Producción; si no, en Pago
+  const idSeleccionado = Number(selectedPedido?.id) || 0;
+  useEffect(() => {
+    if (!idSeleccionado) return;
+    setParteVentana(puedeProducir ? 'prod' : 'pago');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idSeleccionado]);
   // Llevar "Ver pagos" a la vista
   const irAPagos = () => {
     const panel = document.getElementById('payments-view-panel');
@@ -1055,7 +1152,8 @@ export default function Pedidos() {
         || 'Producto',
       ).trim();
       const quantity = Number(product.cantidad);
-      return `• ${name}${Number.isFinite(quantity) && quantity > 1 ? ` × ${quantity}` : ''}`;
+      // Cantidad siempre y en negrita, igual que el tamaño (pedido del dueño 2026-12-21)
+      return `• ${nombreConMlNegrita(name)}${Number.isFinite(quantity) && quantity > 0 ? ` *× ${quantity}*` : ''}`;
     });
     const exchangeRate = fmtTasa(selectedPedido);
     // Montos en $ y, si el pedido tiene tasa, también en Bs: "$29,10 (Bs 247,35)"
@@ -1817,7 +1915,7 @@ export default function Pedidos() {
     if (!Number.isInteger(n) || n <= 0) return;
     // &ver=pagos (desde Comparar con Bancamiga): abre también "Ver pagos" para corregir
     const verPagos = paramsUrl.get('ver') === 'pagos';
-    openDetalle(n).then(() => { if (verPagos) { setShowPaymentsView(true); setTimeout(irAPagos, 400); } });
+    openDetalle(n).then(() => { if (verPagos) setTimeout(() => { setParteVentana('pago'); setShowPaymentsView(true); setTimeout(irAPagos, 400); }, 50); });
     const siguiente = new URLSearchParams(paramsUrl);
     siguiente.delete('pedido');
     siguiente.delete('ver');
@@ -1906,6 +2004,53 @@ export default function Pedidos() {
       resolve(tipo);
     });
   });
+
+  // "Sin registrar pago" (cobrar primero): marca el pedido Por cobrar o Regalía; después se produce y se completa
+  async function marcarSinPago() {
+    if (!selectedPedido?.id) return;
+    if (ajustesDirty) { toast.error('Guarda los ajustes primero'); return; }
+    const tipo = await preguntarSinPago();
+    if (!tipo) return;
+    const id = Number(selectedPedido.id);
+    setCompleting(true);
+    try {
+      await marcarPedidoPorCobrar(id, tipo === 'por_cobrar');
+      const marca = { por_cobrar: tipo === 'por_cobrar', regalia: tipo === 'regalia' };
+      setSelectedPedido((s: any) => (s && Number(s.id) === id ? { ...s, ...marca } : s));
+      setPedidos((list) => (Array.isArray(list) ? list.map((p: any) => (Number(p.id) === id ? { ...p, ...marca } : p)) : list));
+      setParteVentana('prod');
+      toast.success(tipo === 'por_cobrar' ? 'Por cobrar: ya se puede producir' : 'Regalía: ya se puede producir');
+    } catch (e) {
+      toast.error(parseApiError(e) || 'No se pudo marcar el pedido');
+    } finally {
+      setCompleting(false);
+    }
+  }
+
+  // "Completar pedido" (parte 2. Producción): termina las órdenes (ahí se descuenta la esencia) y completa el
+  // pedido sin un pago nuevo. El servidor exige que esté pagado completo o marcado Por cobrar / Regalía.
+  async function completarDesdeProduccion() {
+    if (!selectedPedido?.id || completandoProduccion) return;
+    if (ajustesDirty) { toast.error('Guarda los ajustes primero'); return; }
+    const id = Number(selectedPedido.id);
+    setCompletandoProduccion(true);
+    try {
+      const ares: any = await getAlmacenes();
+      const lista = Array.isArray(ares) ? ares : (ares?.data || []);
+      const venta = (lista || []).find((a: any) => a && a.es_materia_prima !== true && !String(a.tipo || '').toLowerCase().includes('materia'));
+      if (!venta?.id) throw new Error('No se pudo determinar el almacén de venta');
+      await completarPedidoAtomico(id, Number(venta.id));
+      toast.success('Pedido completado');
+      setPedidos((list) => (Array.isArray(list) ? list.map((p: any) => (Number(p.id) === id ? { ...p, estado: 'Completado' } : p)) : list));
+      void refreshPagosMap();
+      setIsDetailOpen(false);
+    } catch (e) {
+      toast.error(parseApiError(e) || (e instanceof Error ? e.message : 'No se pudo completar el pedido'), { duration: 12000 });
+      await openDetalle(id);
+    } finally {
+      setCompletandoProduccion(false);
+    }
+  }
 
   async function completarSinPago() {
     if (!selectedPedido?.id) return;
@@ -2327,10 +2472,11 @@ export default function Pedidos() {
             {allStatuses.map((s) => (
               <button
                 key={s}
-                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] transition-colors duration-150 min-h-[36px] ${selectedStatus === s ? 'border-foreground bg-foreground text-white font-medium' : 'border-input bg-card text-foreground hover:border-foreground/40'}`}
+                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] transition-colors duration-150 min-h-[36px] ${selectedStatus === s ? (s === 'Por producir' ? 'border-[#1f4f86] bg-[#1f4f86] text-white font-medium' : 'border-foreground bg-foreground text-white font-medium') : (s === 'Por producir' ? 'border-[#bcd3ef] bg-card text-foreground hover:border-[#1f4f86]/60' : 'border-input bg-card text-foreground hover:border-foreground/40')}`}
                 onClick={() => cambiarPestana(selectedStatus === s ? '' : s)}
+                title={s === 'Por cobrar' ? 'Pendientes sin pago o con pago parcial' : s === 'Por producir' ? 'Pendientes pagados, o marcados Por cobrar / Regalía' : undefined}
               >
-                <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${statusDotClass(s)}`} />
+                {selectedStatus !== s && <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${statusDotClass(s)}`} />}
                 {s} <span className="text-xs opacity-60">{countFor(s)}</span>
               </button>
             ))}
@@ -2377,7 +2523,9 @@ export default function Pedidos() {
                             <span className="inline-flex items-center px-1.5 py-[2px] rounded-full text-[10px] font-medium bg-red-50 text-red-600 border border-red-200">Sin pago</span>
                           )
                         )}
+                        <EtiquetaCobro pedido={p} />
                         <EntregaBadge pedido={p} />
+                        <MarcaSet productos={p.productos} />
                         {Array.isArray(p.productos) && p.productos.length > 0
                           ? <ResumenTamanos lineas={p.productos} />
                           : <span className="text-xs text-muted-foreground">{fmtProductosCount(p)} prod.</span>}
@@ -2433,7 +2581,8 @@ export default function Pedidos() {
                           <TableCell className="font-medium text-sm">{fmtCliente(p)}</TableCell>
                           <TableCell className="text-xs text-muted-foreground tabular-nums">{fmtFecha(p)}</TableCell>
                           <TableCell>
-                            <div className="inline-flex items-center gap-1.5">
+                            {/* Con la etiqueta de cobro van una debajo de la otra (la tabla cabe en la tablet) */}
+                            <div className={p?.detalle_cobro && estado.toLowerCase() === 'pendiente' ? 'flex flex-col items-start gap-1' : 'inline-flex items-center gap-1.5'}>
                               <span className={`inline-flex items-center gap-1 px-2 py-[3px] rounded-full text-[11.5px] font-medium ${statusBadgeClass(estado)}`}>
                                 <span className={`inline-block w-[5px] h-[5px] rounded-full flex-shrink-0 ${statusDotClass(estado)}`} />
                                 {estado}
@@ -2445,9 +2594,15 @@ export default function Pedidos() {
                                   <span className="inline-flex items-center px-1.5 py-[2px] rounded-full text-[10px] font-medium bg-red-50 text-red-600 border border-red-200">Sin pago</span>
                                 )
                               )}
+                              <EtiquetaCobro pedido={p} />
                             </div>
                           </TableCell>
-                          <TableCell>{entregaInfo(p) ? <EntregaBadge pedido={p} /> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap items-center gap-1">
+                              {entregaInfo(p) ? <EntregaBadge pedido={p} /> : <span className="text-xs text-muted-foreground">—</span>}
+                              <MarcaSet productos={p.productos} />
+                            </div>
+                          </TableCell>
                           <TableCell className="max-w-[220px]">
                             {Array.isArray(p.productos) && p.productos.length > 0
                               ? <ResumenTamanos lineas={p.productos} />
@@ -2556,7 +2711,7 @@ export default function Pedidos() {
                 {selectedPedido && (
                   <span className={`inline-flex items-center gap-1 rounded-full px-2 py-[3px] font-sans text-[11.5px] font-medium pointer-events-none ${statusBadgeClass(String(selectedPedido.estado || ''))}`}>
                     <span className={`inline-block h-[5px] w-[5px] rounded-full ${statusDotClass(String(selectedPedido.estado || ''))}`} />
-                    {selectedPedido.estado}
+                    {etiquetaEstado}
                   </span>
                 )}
                 {selectedPedido && [...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && (
@@ -2575,12 +2730,12 @@ export default function Pedidos() {
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><FileText className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.cedula || selectedPedido.cliente_cedula || '-'}</span>
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><Phone className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.telefono || selectedPedido.cliente_telefono || '-'}</span>
                     <span className="rounded-full border border-border bg-card px-2.5 py-1">Tasa: {(fmtTasa(selectedPedido) || 0).toFixed(4)}</span>
-                    {String(selectedPedido.estado || '').toLowerCase() === 'completado'
-                      && ![...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => Number(p?.monto) > 0) && (
+                    <MarcaSet productos={selectedPedido.productos} className="px-2.5 py-1 text-xs" />
+                    {(esCompletadoSel || (marcadoSinPago && !esCanceladoSel)) && !tienePagos && (
                       <MarcaSinPago
                         pedidoId={Number(selectedPedido.id)}
                         porCobrar={selectedPedido.por_cobrar === true}
-                        onCambio={(v) => setSelectedPedido((s: any) => (s && s.id === selectedPedido.id ? { ...s, por_cobrar: v } : s))}
+                        onCambio={(v) => setSelectedPedido((s: any) => (s && s.id === selectedPedido.id ? { ...s, por_cobrar: v, regalia: !v } : s))}
                       />
                     )}
                     {[...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && <CasheaDelPedido pedidoId={Number(selectedPedido.id)} />}
@@ -2589,7 +2744,9 @@ export default function Pedidos() {
                   <span>Cargando...</span>
                 )}
               </DialogDescription>
-              <div className={`grid grid-cols-1 items-start gap-2 ${showPaymentInline ? 'tablet:hidden' : ''} ${selectedPedido?.tipo_entrega ? 'lg:grid-cols-[minmax(0,1fr)_400px]' : ''}`}>
+              {/* Desde 1280 px: entrega | código promocional | descuento al mayor en una fila; entre 1024 y 1279 la entrega
+                  arriba y los otros dos al lado; en teléfono uno debajo del otro. En Producción solo va la entrega. */}
+              <div className={`grid grid-cols-1 items-stretch gap-3 pt-1 ${showPaymentInline ? 'tablet:hidden' : ''} ${!enPago ? '' : mayorDetalle ? 'lg:grid-cols-2 lg:[&>*:first-child]:col-span-2 xl:grid-cols-[minmax(0,1fr)_330px_300px] xl:[&>*:first-child]:col-span-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}`}>
               {selectedPedido && !selectedPedido.tipo_entrega && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-dashed px-3 py-2 text-sm text-muted-foreground">
                   <span>Este pedido no tiene método de entrega.</span>
@@ -2658,7 +2815,7 @@ export default function Pedidos() {
                 onCerrar={() => setEditandoEntrega(false)}
                 onGuardado={entregaGuardada}
               />
-              {cuponDetalle && (
+              {enPago && cuponDetalle && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                   <TicketPercent className="w-4 h-4 shrink-0" />
                   <span className="font-medium">Cupón {cuponDetalle.codigo} aplicado</span>
@@ -2678,9 +2835,9 @@ export default function Pedidos() {
                   </Button>
                 </div>
               )}
-              {selectedPedido && !cuponDetalle && !selectedPedido.cupon_codigo && (
-                <div className="flex w-full max-w-full flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left sm:w-fit sm:flex-row sm:items-start lg:justify-self-end">
-                  <div className="w-full min-w-0 sm:w-[220px]">
+              {enPago && selectedPedido && !cuponDetalle && !selectedPedido.cupon_codigo && (
+                <div className="flex w-full max-w-full flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left sm:flex-row sm:items-start">
+                  <div className="w-full min-w-0 sm:flex-1">
                     <label htmlFor="cupon-admin-pedido" className="mb-1 block text-[12px] font-semibold text-foreground">Código promocional</label>
                     <input
                       id="cupon-admin-pedido"
@@ -2706,32 +2863,29 @@ export default function Pedidos() {
                   </Button>
                 </div>
               )}
-              </div>
-              {mayorDetalle && (
-                <div className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm ${mayorDetalle.quitado ? 'border-gray-200 bg-gray-50 text-gray-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-                  <TicketPercent className="w-4 h-4 shrink-0" />
-                  {mayorDetalle.quitado ? (
-                    <span className="font-medium">Descuento al mayor quitado{mayorDetalle.pct ? ` (${mayorDetalle.pct})` : ''}</span>
-                  ) : (
-                    <>
-                      <span className="font-medium">Descuento al mayor aplicado</span>
-                      {mayorDetalle.pct && <span>· {mayorDetalle.pct}</span>}
-                      <span>· -{mayorDetalle.descuento.toFixed(2)}</span>
-                    </>
-                  )}
-                  {!/^complet/i.test(String(selectedPedido?.estado || '')) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="ml-auto h-8 bg-white"
-                      disabled={cambiandoMayor}
-                      onClick={() => void cambiarDescuentoMayor(mayorDetalle.quitado)}
-                    >
-                      {cambiandoMayor ? 'Guardando...' : mayorDetalle.quitado ? 'Volver a aplicar' : 'Quitar (Cashea)'}
-                    </Button>
-                  )}
+              {enPago && mayorDetalle && (
+                <div className={`flex flex-col justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm ${mayorDetalle.quitado ? 'border-gray-200 bg-gray-50 text-gray-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                  <div className="flex items-center gap-2 font-medium">
+                    <TicketPercent className="w-4 h-4 shrink-0" />
+                    <span>{mayorDetalle.quitado ? 'Descuento al mayor quitado' : 'Descuento al mayor aplicado'}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span>{mayorDetalle.quitado ? `${mayorDetalle.pct ? `${mayorDetalle.pct} · ` : ''}el total sube` : [mayorDetalle.pct, `-${mayorDetalle.descuento.toFixed(2)}`].filter(Boolean).join(' · ')}</span>
+                    {!esCompletadoSel && !tienePagos && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-auto h-8 bg-white"
+                        disabled={cambiandoMayor}
+                        onClick={() => void cambiarDescuentoMayor(mayorDetalle.quitado)}
+                      >
+                        {cambiandoMayor ? 'Guardando...' : mayorDetalle.quitado ? 'Volver a aplicar' : 'Quitar (Cashea)'}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
+              </div>
             </DialogHeader>
 
             <div id="modal-scroll-container" className={`flex-none sm:flex-1 sm:overflow-y-auto tablet:flex-none tablet:overflow-visible bajo:flex-none bajo:overflow-visible p-4 sm:p-6 bg-[#f8f6f4] space-y-5 sm:min-h-0 ${showPaymentInline ? 'hidden' : ''}`}>
@@ -2742,8 +2896,20 @@ export default function Pedidos() {
                 </div>
               ) : selectedPedido ? (
                 <div className={`space-y-5 ${showPaymentInline ? 'hidden' : ''}`}>
-                  <div className="flex justify-between items-center">
-                    <div />
+                  <div className="flex flex-wrap justify-between items-center gap-3">
+                    {esCanceladoSel ? <div /> : (
+                      <div className="flex w-full sm:w-auto rounded-full border border-border bg-muted p-[3px]" role="tablist" aria-label="Partes del pedido">
+                        {([
+                          ['pago', `1. Pago${pagadoCompleto || marcadoSinPago ? ' ✓' : ''}`],
+                          ['prod', `2. Producción${esCompletadoSel ? ' ✓' : !puedeProducir ? ' 🔒' : ''}`],
+                        ] as const).map(([p, t]) => (
+                          <button key={p} type="button" role="tab" aria-selected={parteVentana === p} onClick={() => setParteVentana(p)}
+                            className={`flex-1 sm:flex-none whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${parteVentana === p ? 'bg-foreground text-white' : 'text-muted-foreground hover:text-foreground'}`}>
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <Button
                         size="sm"
@@ -2755,9 +2921,24 @@ export default function Pedidos() {
                         <ClipboardCopy className="mr-2 h-4 w-4" />
                         Copiar pedido
                       </Button>
-                      <Button size="sm" variant="outline" onClick={async () => { await loadProductosOptions(); setAddProductId(null); setAddPresentacionId(null); setAddPrecio(null); setAddCantidad(1); setProductSearchTerm(''); setShowProductDropdown(false); setAddModalOpen(true); }}>Agregar producto</Button>
+                      {enPago && puedeCambiarPerfumes && <Button size="sm" variant="outline" onClick={async () => { await loadProductosOptions(); setAddProductId(null); setAddPresentacionId(null); setAddPrecio(null); setAddCantidad(1); setProductSearchTerm(''); setShowProductDropdown(false); setAddModalOpen(true); }}>Agregar producto</Button>}
                     </div>
                   </div>
+                  {pagoDeMas > 0 && !esCanceladoSel && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                      <b>Pagó ${pagoDeMas.toFixed(2)} de más:</b> devuelve la diferencia o corrige el pago.
+                    </div>
+                  )}
+                  {enPago && tienePagos && !pagadoCompleto && !esCanceladoSel && !esCompletadoSel && cuentaPago.total > 0 && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                      <b>Falta cobrar ${roundMoney(cuentaPago.total - cuentaPago.pagado).toFixed(2)}</b> (el total cambió o el pago fue parcial): toca <b>Registrar pago</b> para cobrar la diferencia.
+                    </div>
+                  )}
+                  {!enPago && !puedeProducir && !esCompletadoSel && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                      <b>Primero se registra el pago</b> en la parte <b>1. Pago</b> (o se marca Por cobrar / Regalía). Después se puede producir.
+                    </div>
+                  )}
                   <div className="overflow-auto rounded-xl border border-gray-200 bg-white shadow-sm">
                     <table className="w-full table-auto text-sm">
                       <thead className="bg-gray-50/80">
@@ -2767,7 +2948,7 @@ export default function Pedidos() {
                           <th className="hidden px-3 py-3 text-right sm:table-cell" title="Precio">Precio</th>
                           <th className="hidden px-3 py-3 text-center sm:table-cell" title="Cantidad">Cant.</th>
                           <th className="px-3 py-3 text-right" title="Subtotal">Subtotal</th>
-                          <th className="hidden px-3 py-3 text-center md:table-cell" title="Producción">Producción</th>
+                          {!enPago && <th className="hidden px-3 py-3 text-center md:table-cell" title="Producción">Producción</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -2787,11 +2968,11 @@ export default function Pedidos() {
                                   }} />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <div className="font-medium leading-snug text-foreground [overflow-wrap:anywhere]">{it.producto_nombre || it.nombre || '-'}</div>
+                                  <div className="font-medium leading-snug text-foreground [overflow-wrap:anywhere]"><NombreConMl nombre={String(it.producto_nombre || it.nombre || '-')} /></div>
                                   {/* Teléfono: cantidad, precio y producción debajo del nombre */}
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
-                                    <span className="tabular-nums">{it.cantidad} × {fmtDinero(it.precio_venta)}</span>
-                                    <span className={`inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium ${it.produccion_creada ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{it.produccion_creada ? 'Creada' : 'Pendiente'}</span>
+                                    <span className="tabular-nums"><span className={ROJO_FUERTE}>{it.cantidad}</span> × {fmtDinero(it.precio_venta)}</span>
+                                    {!enPago && <span className={`inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium ${it.produccion_creada ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{it.produccion_creada ? 'Creada' : 'Pendiente'}</span>}
                                   </div>
                                   {(it.set_etiqueta === 'mujer' || it.set_etiqueta === 'hombre') && (
                                     // Vino del Set toda ocasión de la tienda
@@ -2833,6 +3014,7 @@ export default function Pedidos() {
 
                                       const combined = [...(compsFromLine || []), ...(compsFromOrder || [])];
                                       if (combined.length > 0) {
+                                        if (enPago) return null; // la receta va en Producción
                                         return (
                                           <div className="mt-1 space-y-1 text-xs">
                                             {combined.map((c: any) => {
@@ -2851,11 +3033,18 @@ export default function Pedidos() {
                                         );
                                       }
 
-                                      // No hay componentes disponibles: mostrar botones de producción y eliminación
+                                      // No hay componentes disponibles: mostrar botones de producción y eliminación.
+                                      // En un pedido cancelado o completado no se produce ni se quita nada (2026-12-21).
+                                      if (/^(cancel|complet)/i.test(String(selectedPedido?.estado || '').trim())) return null;
                                       return (
                                         <div className="mt-2 flex items-center gap-2">
-                                          <Button size="sm" variant="outline" onClick={() => openProduceModalForLine(it)}>Producir</Button>
-                                          {(() => {
+                                          {/* Producción: Producir solo con el pedido pagado completo o marcado Por cobrar / Regalía */}
+                                          {!enPago && (
+                                            <Button size="sm" variant="outline" onClick={() => openProduceModalForLine(it)} disabled={!puedeProducir}
+                                              title={puedeProducir ? 'Producir' : 'Primero se registra el pago (o se marca Por cobrar / Regalía)'}>Producir</Button>
+                                          )}
+                                          {/* Pago: Eliminar mientras no se haya producido ni pagado con Cashea */}
+                                          {enPago && puedeCambiarPerfumes && (() => {
                                             const hasOrder = Boolean(it?.orden_produccion_id ?? it?.orden_id ?? it?.ordenes_produccion_id ?? it?.produccion_id ?? it?.produccionId);
                                             const createdFlag = (it?.produccion_creada === true);
                                             const canDelete = !hasOrder && !createdFlag;
@@ -2878,15 +3067,15 @@ export default function Pedidos() {
                               </div>
                             </td>
                             <td className="hidden whitespace-nowrap px-3 py-3 text-right tabular-nums sm:table-cell">{fmtDinero(it.precio_venta)}</td>
-                            <td className="hidden px-3 py-3 text-center tabular-nums sm:table-cell">{it.cantidad}</td>
+                            <td className={`hidden px-3 py-3 text-center tabular-nums sm:table-cell ${ROJO_FUERTE}`}>{it.cantidad}</td>
                             <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums">{fmtDinero(it.subtotal)}</td>
-                            <td className="hidden px-3 py-3 text-center md:table-cell">
+                            {!enPago && <td className="hidden px-3 py-3 text-center md:table-cell">
                               {it.produccion_creada ? (
                                 <span className="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2 py-[3px] text-[11.5px] font-medium text-green-800">Creada</span>
                               ) : (
                                 <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-[3px] text-[11.5px] font-medium text-amber-800">Pendiente</span>
                               )}
-                            </td>
+                            </td>}
                           </tr>
                         ))}
                       </tbody>
@@ -2894,7 +3083,7 @@ export default function Pedidos() {
                   </div>
 
                   {/* PC grande: descuentos y recargos a la izquierda, total a la derecha */}
-                  <div className="space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4 xl:space-y-0">
+                  <div className={`space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4 xl:space-y-0 ${enPago ? '' : 'hidden'}`}>
                     <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
                       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
                         <h3 className="font-bell-mt text-[19px] font-normal">Descuentos y recargos</h3>
@@ -2997,6 +3186,9 @@ export default function Pedidos() {
                           })}
                         </div>
                       )}
+                      {tienePagos ? (
+                        <p className="mt-3 text-xs text-muted-foreground">Con pagos registrados ya no se cambian los descuentos ni los recargos.</p>
+                      ) : (
                       <div className="mt-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
                         <div className="flex gap-2">
                           <Button size="sm" variant="outline" onClick={handleAddAjuste}>Agregar ajuste</Button>
@@ -3009,6 +3201,7 @@ export default function Pedidos() {
                           </Button>
                         </div>
                       </div>
+                      )}
                       <div className="mt-3 text-xs text-muted-foreground">
                         Vista previa: Subtotal ${ajustesPreview.total_base.toFixed(2)}
                         {ajustesPreview.descuento_cupon > 0 && ` - cupón $${ajustesPreview.descuento_cupon.toFixed(2)}`}
@@ -3057,7 +3250,7 @@ export default function Pedidos() {
                     </div>
                   </div>
                   {/* Vista de pagos en solo lectura (se puede abrir para pedidos completados) */}
-                  {selectedPedido && showPaymentsView && (
+                  {enPago && selectedPedido && showPaymentsView && (
                     <PagosDelPedido
                       pedidoId={Number(selectedPedido.id)}
                       pagos={((selectedPedido.pagos || selectedPedido.pagos_venta || selectedPedido.payments) || []) as any[]}
@@ -3082,7 +3275,7 @@ export default function Pedidos() {
                   )}
 
                   {/* Formulario compacto para añadir pago directamente (útil cuando pedido ya está completado) */}
-                  {selectedPedido && selectedPedido.estado === 'Completado' && (
+                  {enPago && selectedPedido && selectedPedido.estado === 'Completado' && (
                     isPedidoPaid(selectedPedido) ? (
                       <div className="mt-4 p-4 bg-green-50 border rounded text-sm text-green-800">
                         <div className="font-medium">Pedido pagado</div>
@@ -3449,6 +3642,13 @@ export default function Pedidos() {
                   }}
                   onSuccess={async (data: any) => {
                     const currentId = selectedPedido?.id;
+                    if (data?.solo_pago) {
+                      setShowPaymentInline(false);
+                      void refreshPagosMap();
+                      if (currentId) await openDetalle(Number(currentId));
+                      setParteVentana('prod');
+                      return;
+                    }
                     // Para que el listado muestre 'Pagado'. Sin esperar: la ventana se cierra ya.
                     void refreshPagosMap();
                     toast.success('Pedido completado y pago registrado');
@@ -3506,16 +3706,17 @@ export default function Pedidos() {
               <ResumenTamanos lineas={selectedPedido?.productos} conTotal className="w-full" />
               <div className="w-full flex flex-col md:flex-row tabletv:flex-wrap items-stretch md:items-center justify-between gap-2">
                 <div className="grid grid-cols-1 gap-1.5 sm:gap-2 md:flex">
+                  {enPago ? (<>
                   <Button size="lg" variant="default" onClick={() => {
                     if (ajustesDirty) {
                       toast.error('Guarda los ajustes antes de registrar el pago');
                       return;
                     }
                     setShowPaymentInline(true);
-                  }} disabled={selectedPedido?.estado === 'Cancelado' || isPedidoPaid(selectedPedido) || hasPendingProductionLines(selectedPedido) || ajustesDirty} className="h-10 sm:h-11 bg-foreground text-white hover:bg-black">
-                    Registrar pago y completar
+                  }} disabled={esCanceladoSel || esCompletadoSel || pagadoCompleto || ajustesDirty} className="h-10 sm:h-11 bg-foreground text-white hover:bg-black">
+                    Registrar pago
                   </Button>
-                  {selectedPedido?.estado === 'Completado' && (
+                  {(tienePagos || esCompletadoSel) && (
                     <Button size="lg" className="h-10 sm:h-11" variant={showPaymentsView ? 'default' : 'outline'} onClick={() => {
                       if (showPaymentsView) {
                         setShowPaymentsView(false);
@@ -3527,9 +3728,16 @@ export default function Pedidos() {
                       {showPaymentsView ? 'Ocultar pagos' : 'Ver pagos'}
                     </Button>
                   )}
-                  <Button size="lg" variant="outline" className="h-10 sm:h-11 border-amber-600/40 bg-transparent text-amber-800 hover:bg-amber-50 hover:text-amber-900" onClick={completarSinPago} disabled={completing || selectedPedido?.estado === 'Completado' || selectedPedido?.estado === 'Cancelado' || hasPendingProductionLines(selectedPedido) || ajustesDirty}>
-                    {completing ? 'Procesando...' : 'Completar sin registrar pago'}
-                  </Button>
+                  {!tienePagos && !esCompletadoSel && (
+                    <Button size="lg" variant="outline" className="h-10 sm:h-11 border-amber-600/40 bg-transparent text-amber-800 hover:bg-amber-50 hover:text-amber-900" onClick={() => void marcarSinPago()} disabled={completing || esCanceladoSel || marcadoSinPago || ajustesDirty}>
+                      {completing ? 'Procesando...' : 'Sin registrar pago'}
+                    </Button>
+                  )}
+                  </>) : (
+                    <Button size="lg" onClick={() => void completarDesdeProduccion()} disabled={completandoProduccion || !puedeProducir || hasPendingProductionLines(selectedPedido) || ajustesDirty} className="h-10 sm:h-11 bg-foreground text-white hover:bg-black">
+                      {completandoProduccion ? 'Completando...' : esCompletadoSel ? 'Pedido completado' : 'Completar pedido'}
+                    </Button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:gap-2 md:flex">
                   {selectedPedido?.estado === 'Cancelado' ? (
@@ -3537,7 +3745,7 @@ export default function Pedidos() {
                       {canceling ? 'Procesando...' : 'Activar pedido'}
                     </Button>
                   ) : (
-                    <Button variant="outline" onClick={handleCancelarPedido} disabled={canceling || selectedPedido?.estado === 'Completado'} className="h-9 sm:h-10 border-red-200 bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800">
+                    <Button variant="outline" onClick={handleCancelarPedido} disabled={canceling || esCompletadoSel || tienePagos} title={tienePagos ? 'Tiene pagos: no se cancela (se hace una devolución)' : undefined} className="h-9 sm:h-10 border-red-200 bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800">
                       {canceling ? 'Procesando...' : 'Cancelar pedido'}
                     </Button>
                   )}

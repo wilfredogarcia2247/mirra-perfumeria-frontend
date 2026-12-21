@@ -137,7 +137,7 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
 
   const boton = (
     <Button onClick={guardar} disabled={loading || quitandoMayor} className="h-12 w-full rounded-xl bg-foreground text-[15px] text-white hover:bg-black">
-      {loading ? 'Procesando...' : 'Pagar y completar'}
+      {loading ? 'Procesando...' : 'Guardar pago'}
     </Button>
   );
 
@@ -256,7 +256,7 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
             <span>Falta pagar</span><b className="tabular-nums text-green-700">$0,00</b>
           </div>
           <div className="mt-1 hidden lg:block">{boton}</div>
-          <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">{sinInicial ? 'Queda un pago (el de Cashea)' : 'Quedan dos pagos'} en el pedido y el pedido se completa como siempre.</p>
+          <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">{sinInicial ? 'Queda un pago (el de Cashea)' : 'Quedan dos pagos'} en el pedido y el pedido pasa a Producción.</p>
         </aside>
       </div>
 

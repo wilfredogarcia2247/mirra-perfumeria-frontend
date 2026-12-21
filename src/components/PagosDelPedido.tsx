@@ -103,7 +103,7 @@ export function PagosDelPedido({ pedidoId, pagos, total, onCerrar, puedeCorregir
                   ))}
                 </div>
               )}
-              {puedeCorregir && !financiado && p?.id != null && !abierto && (
+              {puedeCorregir && p?.id != null && !abierto && (
                 <button type="button" className="mt-2 min-h-9 text-sm font-semibold underline underline-offset-4" onClick={() => setCorrigiendo(Number(p.id))}>
                   Corregir
                 </button>

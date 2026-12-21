@@ -210,9 +210,11 @@ export async function anotarDeliverysDelDia(fecha: string): Promise<{ gasto_id: 
   return apiFetch('/contabilidad/deliverys-del-dia', { method: 'POST', body: JSON.stringify({ fecha }) });
 }
 
-export async function getPedidosPaginated(page = 1, limit = 12, estado?: string, conCupon?: boolean) {
+// cobro: 'por_cobrar' | 'por_producir' (partes de Pendiente: cobrar primero, producir después)
+export async function getPedidosPaginated(page = 1, limit = 12, estado?: string, conCupon?: boolean, cobro?: string) {
   let url = `/pedidos-venta/paginated?page=${page}&limit=${limit}`;
   if (estado) url += `&estado=${encodeURIComponent(estado)}`;
+  if (cobro) url += `&cobro=${encodeURIComponent(cobro)}`;
   if (conCupon) url += `&con_cupon=true`;
   return apiFetch(url);
 }
@@ -753,6 +755,14 @@ export async function pagarPedidoConCashea(pedidoId: number, almacen_venta_id: n
     body: JSON.stringify({ almacen_venta_id, cashea: datos }),
   });
 }
+// Cobrar primero (2026-12-21): Registrar pago solo guarda el pago con Cashea; se produce y completa después
+export async function guardarPagoCasheaPedido(pedidoId: number, datos: any) {
+  return apiFetch(`/pedidos-venta/${pedidoId}/pago-cashea`, { method: 'POST', body: JSON.stringify(datos) });
+}
+// Pago único o varios: solo guarda el pago, sin completar el pedido
+export async function guardarPagoPedido(pedidoId: number, pago: any) {
+  return apiFetch(`/pedidos-venta/${pedidoId}/pagos`, { method: 'POST', body: JSON.stringify({ pago }) });
+}
 export async function getCasheaPorCobrar() {
   return apiFetch('/pagos/cashea');
 }
@@ -763,7 +773,7 @@ export async function deshacerDepositoCashea(id: number) {
   return apiFetch(`/pagos/cashea/depositos/${id}`, { method: 'DELETE' });
 }
 // Corregir un pago ya anotado (permiso "Corregir pagos"; se guarda el motivo y cómo estaba)
-export async function corregirPago(pagoId: number, datos: { banco_id: number; forma_pago_id: number; monto: number; referencia: string; dia?: string; motivo: string }) {
+export async function corregirPago(pagoId: number, datos: { banco_id?: number; forma_pago_id?: number; monto?: number; referencia?: string; dia?: string; motivo: string }) {
   return apiFetch(`/pagos/${pagoId}/corregir`, { method: 'PUT', body: JSON.stringify(datos) });
 }
 export async function getCorreccionesDePedido(pedidoId: number) {
