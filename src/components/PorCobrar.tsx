@@ -15,15 +15,15 @@ import { marcarPedidoPorCobrar } from '@/integrations/api';
 
 export type TipoSinPago = 'regalia' | 'por_cobrar';
 
-/** Pregunta al "Completar sin registrar pago": ¿regalía o por cobrar? */
+/** Pregunta de "Sin registrar pago": ¿regalía o por cobrar? (marca el pedido; luego se produce y completa) */
 export function ElegirSinPago({ abierto, onElegir }: { abierto: boolean; onElegir: (tipo: TipoSinPago | null) => void }) {
   return (
     <AlertDialog open={abierto} onOpenChange={(o) => { if (!o) onElegir(null); }}>
       <AlertDialogContent className="max-w-md">
         <AlertDialogHeader>
-          <AlertDialogTitle>Completar sin registrar pago</AlertDialogTitle>
+          <AlertDialogTitle>Sin registrar pago</AlertDialogTitle>
           <AlertDialogDescription>
-            ¿Este pedido se regala o el cliente lo paga después?
+            ¿Este pedido se regala o el cliente lo paga después? Después se produce y se completa.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="grid gap-2">
@@ -48,7 +48,7 @@ export function ElegirSinPago({ abierto, onElegir }: { abierto: boolean; onElegi
   );
 }
 
-/** Marca en la ventana de un pedido completado sin pagos: "Regalía" o "Por cobrar", con botón para cambiarla. */
+/** Marca en la ventana de un pedido sin pagos (completado o marcado al cobrar): "Regalía" o "Por cobrar", con botón para cambiarla. */
 export function MarcaSinPago({ pedidoId, porCobrar, onCambio }: { pedidoId: number; porCobrar: boolean; onCambio: (porCobrar: boolean) => void }) {
   const [guardando, setGuardando] = useState(false);
   const cambiar = async () => {

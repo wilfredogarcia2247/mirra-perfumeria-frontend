@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { mensajeConDetalles } from '@/lib/utils';
 import CasheaPago, { DatosCashea } from './CasheaPago';
-import { pagarPedidoConCashea } from '../integrations/api';
+import { guardarPagoCasheaPedido, guardarPagoPedido } from '../integrations/api';
+// Cobrar primero, producir después (2026-12-21, decisión del dueño): aquí solo se GUARDA el pago.
+// El pedido pasa a "2. Producción" y se completa allí (Pedidos.tsx). onSuccess recibe { solo_pago: true }.
 import { getBancos, getFormasPago, completarPedidoVenta, completarPedidoAtomico, createPago, getPedidoVenta, getTasaBySimbolo, getTasasCambio, apiFetch, completarOrdenProduccion, getAlmacenes, getPagosByPedido } from '../integrations/api';
 // helpers
 const normalizeSymbol = (s: any) => s ? String(s).toUpperCase().replace(/[^A-Z0-9]/g, '') : null;
@@ -1154,6 +1156,11 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         const finalResults = results.filter(r => r !== null);
         createdCount = finalResults.length;
         createdPayments.push(...finalResults);
+        // Cobrar primero: los pagos quedan guardados; producir y completar van en "2. Producción"
+        exito({ solo_pago: true });
+        toast.success('Pagos guardados: el pedido pasa a Producción');
+        if (onClose) onClose();
+        if (createdCount >= 0) return;
         // Intentar completar automáticamente órdenes de producción asociadas antes de bloquear
         try {
           await tryAutoCompleteOrdersForPedido(pedidoId);
@@ -1269,6 +1276,15 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         // eslint-disable-next-line no-console
         console.debug('create-pago-final-single', payload.pago);
 
+        // Cobrar primero: solo se guarda el pago
+        {
+          await guardarPagoPedido(pedidoId, payload.pago);
+          exito({ solo_pago: true });
+          toast.success('Pago guardado: el pedido pasa a Producción');
+          if (onClose) onClose();
+          return;
+        }
+        // eslint-disable-next-line no-unreachable
         try { await createMissingOrdersForPedido(pedidoId); } catch (e) { console.debug(e); }
         if (await pedidoHasPendingProduction(pedidoId)) {
           toast.error(avisoPendientes(), { duration: 10000 }); setErrors(avisoPendientes());
@@ -1445,8 +1461,16 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
           return;
         }
 
-        // Enviar en un solo paso usando el endpoint atómico optimizado
-        // Si falla (404), automáticamente hace fallback al proceso legacy
+        // Cobrar primero: solo se guarda el pago; producir y completar van en la parte "2. Producción"
+        {
+          await guardarPagoPedido(pedidoId, { ...pago, moneda: pago.moneda || pago.tasa_simbolo || resolvedMoneda });
+          exito({ solo_pago: true });
+          toast.success('Pago guardado: el pedido pasa a Producción');
+          if (onClose) onClose();
+          return;
+        }
+        // (Antes: se pagaba y completaba en un solo envío con el endpoint atómico)
+        // eslint-disable-next-line no-unreachable
         try {
           // Obtener almacén de venta para el endpoint atómico
           let almacenVentaId: number | null = null;
@@ -1734,12 +1758,10 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
     setLoading(true);
     setErrors(null);
     try {
-      const almacenId = await almacenDeVenta();
-      if (!almacenId) throw new Error('No se pudo determinar el almacén de venta');
-      // Un solo envío: el servidor termina las órdenes de este pedido, guarda los dos pagos y lo completa
-      const r: any = await pagarPedidoConCashea(pedidoId, almacenId, datos);
-      exito(r?.result ?? r);
-      toast.success('Pago con Cashea registrado y pedido completado');
+      // Cobrar primero: se guardan los pagos de Cashea; producir y completar van en "2. Producción"
+      await guardarPagoCasheaPedido(pedidoId, datos);
+      exito({ solo_pago: true });
+      toast.success('Pago con Cashea guardado: el pedido pasa a Producción');
       if (onClose) onClose();
     } catch (e: any) {
       console.error('Error registrando pago con Cashea', e);
@@ -1762,11 +1784,11 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
       )}
       {paymentMode === 'multiple' && pedidoTotal !== null && restanteSinEscrito !== null && restanteSinEscrito <= 0.009 && !hayMontoEscrito ? (
         <Button onClick={handleAddAndComplete} disabled={loading} className="h-12 w-full rounded-xl bg-foreground text-[15px] text-white hover:bg-black">
-          {loading ? 'Procesando...' : 'Completar pedido'}
+          {loading ? 'Procesando...' : 'Guardar pagos'}
         </Button>
       ) : paymentMode === 'single' ? (
         <Button onClick={handleAddAndComplete} disabled={loading} className="h-12 w-full rounded-xl bg-foreground text-[15px] text-white hover:bg-black">
-          {loading ? 'Procesando...' : 'Pagar y completar'}
+          {loading ? 'Procesando...' : 'Guardar pago'}
         </Button>
       ) : null}
     </>
@@ -1925,7 +1947,7 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
                 <p className="text-xs text-muted-foreground">En la moneda del banco ({bankTasa.simbolo}): <b className="text-foreground">{bankCurrencyAmount.toFixed(2)}</b></p>
               )}
               <div className="mt-1 hidden flex-col gap-2 lg:flex">{botones}</div>
-              <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">Al pagar, el pedido queda Completado y se descuenta el inventario.</p>
+              <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">Al guardar, el pedido queda pagado y pasa a Producción.</p>
             </aside>
           )}
         </div>

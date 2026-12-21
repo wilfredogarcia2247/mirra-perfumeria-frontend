@@ -753,6 +753,14 @@ export async function pagarPedidoConCashea(pedidoId: number, almacen_venta_id: n
     body: JSON.stringify({ almacen_venta_id, cashea: datos }),
   });
 }
+// Cobrar primero (2026-12-21): Registrar pago solo guarda el pago con Cashea; se produce y completa después
+export async function guardarPagoCasheaPedido(pedidoId: number, datos: any) {
+  return apiFetch(`/pedidos-venta/${pedidoId}/pago-cashea`, { method: 'POST', body: JSON.stringify(datos) });
+}
+// Pago único o varios: solo guarda el pago, sin completar el pedido
+export async function guardarPagoPedido(pedidoId: number, pago: any) {
+  return apiFetch(`/pedidos-venta/${pedidoId}/pagos`, { method: 'POST', body: JSON.stringify({ pago }) });
+}
 export async function getCasheaPorCobrar() {
   return apiFetch('/pagos/cashea');
 }

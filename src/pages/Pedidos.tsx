@@ -32,7 +32,7 @@ function MarcaSet({ productos, className = '' }: { productos: any; className?: s
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, marcarPedidoPorCobrar, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
+import { getPedidosStats, getPedidosPaginated, getPedidoVenta, completarPedidoVenta, cancelarPedidoVenta, API_URL, getToken, createPago, updatePedidoAjustes, applyCouponToPedido, removeCouponFromPedido, getBancos, getFormasPago, apiFetch, getTasaBySimbolo, getTasasCambio, getPagosByPedido, getPagos, getProducto, getOrdenProduccionDetailed, getAlmacenes, getFormula, getProductos, getFormulas, getCatalogoPaginated, getProductosParaPedido, reactivarPedidoVenta, completarOrdenProduccion, searchPedidos, marcarPedidoPorCobrar, completarPedidoAtomico, getPedidosCuponesResumen, setDescuentoMayorPedido } from "@/integrations/api";
 import PaymentByBank from '@/components/PaymentByBank';
 import { CasheaDelPedido } from '@/components/CasheaCobro';
 import { PagosDelPedido } from '@/components/PagosDelPedido';
@@ -867,6 +867,32 @@ export default function Pedidos() {
   const [showPaymentInline, setShowPaymentInline] = useState(false);
   // Mostrar vista de solo lectura de pagos para pedidos completados
   const [showPaymentsView, setShowPaymentsView] = useState(false);
+  // Cobrar primero, producir después (2026-12-21, decisión del dueño): la ventana va en dos partes,
+  // "1. Pago" (se guarda el pago o se marca Por cobrar / Regalía) y "2. Producción" (producir y completar).
+  // El servidor revisa lo mismo (services/cobroPrimero.js del backend).
+  const [parteVentana, setParteVentana] = useState<'pago' | 'prod'>('pago');
+  const [completandoProduccion, setCompletandoProduccion] = useState(false);
+  const pagosDelSeleccionado: any[] = selectedPedido ? [...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])] : [];
+  const tienePagos = pagosDelSeleccionado.some((p: any) => Number(p?.monto) > 0);
+  const estadoSel = String(selectedPedido?.estado || '').trim().toLowerCase();
+  const esCompletadoSel = estadoSel.startsWith('complet');
+  const esCanceladoSel = estadoSel.startsWith('cancel');
+  const pagadoCompleto = selectedPedido ? isPedidoPaid(selectedPedido) : false;
+  const marcadoSinPago = !tienePagos && (selectedPedido?.por_cobrar === true || selectedPedido?.regalia === true);
+  const puedeProducir = !esCanceladoSel && !esCompletadoSel && (pagadoCompleto || selectedPedido?.por_cobrar === true || selectedPedido?.regalia === true);
+  const enPago = esCanceladoSel || parteVentana === 'pago';
+  const etiquetaEstado = !selectedPedido || esCompletadoSel || esCanceladoSel ? String(selectedPedido?.estado || '')
+    : pagadoCompleto ? 'Pagado · por producir'
+      : selectedPedido.por_cobrar === true ? 'Por cobrar · por producir'
+        : selectedPedido.regalia === true ? 'Regalía · por producir'
+          : String(selectedPedido.estado || '');
+  // Al abrir un pedido: si ya está pagado o marcado, se abre en Producción; si no, en Pago
+  const idSeleccionado = Number(selectedPedido?.id) || 0;
+  useEffect(() => {
+    if (!idSeleccionado) return;
+    setParteVentana(puedeProducir ? 'prod' : 'pago');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idSeleccionado]);
   // Llevar "Ver pagos" a la vista
   const irAPagos = () => {
     const panel = document.getElementById('payments-view-panel');
@@ -1846,7 +1872,7 @@ export default function Pedidos() {
     if (!Number.isInteger(n) || n <= 0) return;
     // &ver=pagos (desde Comparar con Bancamiga): abre también "Ver pagos" para corregir
     const verPagos = paramsUrl.get('ver') === 'pagos';
-    openDetalle(n).then(() => { if (verPagos) { setShowPaymentsView(true); setTimeout(irAPagos, 400); } });
+    openDetalle(n).then(() => { if (verPagos) setTimeout(() => { setParteVentana('pago'); setShowPaymentsView(true); setTimeout(irAPagos, 400); }, 50); });
     const siguiente = new URLSearchParams(paramsUrl);
     siguiente.delete('pedido');
     siguiente.delete('ver');
@@ -1935,6 +1961,53 @@ export default function Pedidos() {
       resolve(tipo);
     });
   });
+
+  // "Sin registrar pago" (cobrar primero): marca el pedido Por cobrar o Regalía; después se produce y se completa
+  async function marcarSinPago() {
+    if (!selectedPedido?.id) return;
+    if (ajustesDirty) { toast.error('Guarda los ajustes primero'); return; }
+    const tipo = await preguntarSinPago();
+    if (!tipo) return;
+    const id = Number(selectedPedido.id);
+    setCompleting(true);
+    try {
+      await marcarPedidoPorCobrar(id, tipo === 'por_cobrar');
+      const marca = { por_cobrar: tipo === 'por_cobrar', regalia: tipo === 'regalia' };
+      setSelectedPedido((s: any) => (s && Number(s.id) === id ? { ...s, ...marca } : s));
+      setPedidos((list) => (Array.isArray(list) ? list.map((p: any) => (Number(p.id) === id ? { ...p, ...marca } : p)) : list));
+      setParteVentana('prod');
+      toast.success(tipo === 'por_cobrar' ? 'Por cobrar: ya se puede producir' : 'Regalía: ya se puede producir');
+    } catch (e) {
+      toast.error(parseApiError(e) || 'No se pudo marcar el pedido');
+    } finally {
+      setCompleting(false);
+    }
+  }
+
+  // "Completar pedido" (parte 2. Producción): termina las órdenes (ahí se descuenta la esencia) y completa el
+  // pedido sin un pago nuevo. El servidor exige que esté pagado completo o marcado Por cobrar / Regalía.
+  async function completarDesdeProduccion() {
+    if (!selectedPedido?.id || completandoProduccion) return;
+    if (ajustesDirty) { toast.error('Guarda los ajustes primero'); return; }
+    const id = Number(selectedPedido.id);
+    setCompletandoProduccion(true);
+    try {
+      const ares: any = await getAlmacenes();
+      const lista = Array.isArray(ares) ? ares : (ares?.data || []);
+      const venta = (lista || []).find((a: any) => a && a.es_materia_prima !== true && !String(a.tipo || '').toLowerCase().includes('materia'));
+      if (!venta?.id) throw new Error('No se pudo determinar el almacén de venta');
+      await completarPedidoAtomico(id, Number(venta.id));
+      toast.success('Pedido completado');
+      setPedidos((list) => (Array.isArray(list) ? list.map((p: any) => (Number(p.id) === id ? { ...p, estado: 'Completado' } : p)) : list));
+      void refreshPagosMap();
+      setIsDetailOpen(false);
+    } catch (e) {
+      toast.error(parseApiError(e) || (e instanceof Error ? e.message : 'No se pudo completar el pedido'), { duration: 12000 });
+      await openDetalle(id);
+    } finally {
+      setCompletandoProduccion(false);
+    }
+  }
 
   async function completarSinPago() {
     if (!selectedPedido?.id) return;
@@ -2591,7 +2664,7 @@ export default function Pedidos() {
                 {selectedPedido && (
                   <span className={`inline-flex items-center gap-1 rounded-full px-2 py-[3px] font-sans text-[11.5px] font-medium pointer-events-none ${statusBadgeClass(String(selectedPedido.estado || ''))}`}>
                     <span className={`inline-block h-[5px] w-[5px] rounded-full ${statusDotClass(String(selectedPedido.estado || ''))}`} />
-                    {selectedPedido.estado}
+                    {etiquetaEstado}
                   </span>
                 )}
                 {selectedPedido && [...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && (
@@ -2611,12 +2684,11 @@ export default function Pedidos() {
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><Phone className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.telefono || selectedPedido.cliente_telefono || '-'}</span>
                     <span className="rounded-full border border-border bg-card px-2.5 py-1">Tasa: {(fmtTasa(selectedPedido) || 0).toFixed(4)}</span>
                     <MarcaSet productos={selectedPedido.productos} className="px-2.5 py-1 text-xs" />
-                    {String(selectedPedido.estado || '').toLowerCase() === 'completado'
-                      && ![...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => Number(p?.monto) > 0) && (
+                    {(esCompletadoSel || (marcadoSinPago && !esCanceladoSel)) && !tienePagos && (
                       <MarcaSinPago
                         pedidoId={Number(selectedPedido.id)}
                         porCobrar={selectedPedido.por_cobrar === true}
-                        onCambio={(v) => setSelectedPedido((s: any) => (s && s.id === selectedPedido.id ? { ...s, por_cobrar: v } : s))}
+                        onCambio={(v) => setSelectedPedido((s: any) => (s && s.id === selectedPedido.id ? { ...s, por_cobrar: v, regalia: !v } : s))}
                       />
                     )}
                     {[...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => p?.cashea_parte) && <CasheaDelPedido pedidoId={Number(selectedPedido.id)} />}
@@ -2625,7 +2697,9 @@ export default function Pedidos() {
                   <span>Cargando...</span>
                 )}
               </DialogDescription>
-              <div className={`grid grid-cols-1 items-start gap-2 ${showPaymentInline ? 'tablet:hidden' : ''} ${selectedPedido?.tipo_entrega ? 'lg:grid-cols-[minmax(0,1fr)_400px]' : ''}`}>
+              {/* Desde 1280 px: entrega | código promocional | descuento al mayor en una fila; entre 1024 y 1279 la entrega
+                  arriba y los otros dos al lado; en teléfono uno debajo del otro. En Producción solo va la entrega. */}
+              <div className={`grid grid-cols-1 items-stretch gap-3 pt-1 ${showPaymentInline ? 'tablet:hidden' : ''} ${!enPago ? '' : mayorDetalle ? 'lg:grid-cols-2 lg:[&>*:first-child]:col-span-2 xl:grid-cols-[minmax(0,1fr)_330px_300px] xl:[&>*:first-child]:col-span-1' : 'lg:grid-cols-[minmax(0,1fr)_340px]'}`}>
               {selectedPedido && !selectedPedido.tipo_entrega && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border-2 border-dashed px-3 py-2 text-sm text-muted-foreground">
                   <span>Este pedido no tiene método de entrega.</span>
@@ -2694,7 +2768,7 @@ export default function Pedidos() {
                 onCerrar={() => setEditandoEntrega(false)}
                 onGuardado={entregaGuardada}
               />
-              {cuponDetalle && (
+              {enPago && cuponDetalle && (
                 <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
                   <TicketPercent className="w-4 h-4 shrink-0" />
                   <span className="font-medium">Cupón {cuponDetalle.codigo} aplicado</span>
@@ -2714,9 +2788,9 @@ export default function Pedidos() {
                   </Button>
                 </div>
               )}
-              {selectedPedido && !cuponDetalle && !selectedPedido.cupon_codigo && (
-                <div className="flex w-full max-w-full flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left sm:w-fit sm:flex-row sm:items-start lg:justify-self-end">
-                  <div className="w-full min-w-0 sm:w-[220px]">
+              {enPago && selectedPedido && !cuponDetalle && !selectedPedido.cupon_codigo && (
+                <div className="flex w-full max-w-full flex-col gap-2 rounded-xl border border-border bg-card px-3 py-2.5 text-left sm:flex-row sm:items-start">
+                  <div className="w-full min-w-0 sm:flex-1">
                     <label htmlFor="cupon-admin-pedido" className="mb-1 block text-[12px] font-semibold text-foreground">Código promocional</label>
                     <input
                       id="cupon-admin-pedido"
@@ -2742,32 +2816,29 @@ export default function Pedidos() {
                   </Button>
                 </div>
               )}
-              </div>
-              {mayorDetalle && (
-                <div className={`flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm ${mayorDetalle.quitado ? 'border-gray-200 bg-gray-50 text-gray-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-                  <TicketPercent className="w-4 h-4 shrink-0" />
-                  {mayorDetalle.quitado ? (
-                    <span className="font-medium">Descuento al mayor quitado{mayorDetalle.pct ? ` (${mayorDetalle.pct})` : ''}</span>
-                  ) : (
-                    <>
-                      <span className="font-medium">Descuento al mayor aplicado</span>
-                      {mayorDetalle.pct && <span>· {mayorDetalle.pct}</span>}
-                      <span>· -{mayorDetalle.descuento.toFixed(2)}</span>
-                    </>
-                  )}
-                  {!/^complet/i.test(String(selectedPedido?.estado || '')) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="ml-auto h-8 bg-white"
-                      disabled={cambiandoMayor}
-                      onClick={() => void cambiarDescuentoMayor(mayorDetalle.quitado)}
-                    >
-                      {cambiandoMayor ? 'Guardando...' : mayorDetalle.quitado ? 'Volver a aplicar' : 'Quitar (Cashea)'}
-                    </Button>
-                  )}
+              {enPago && mayorDetalle && (
+                <div className={`flex flex-col justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm ${mayorDetalle.quitado ? 'border-gray-200 bg-gray-50 text-gray-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
+                  <div className="flex items-center gap-2 font-medium">
+                    <TicketPercent className="w-4 h-4 shrink-0" />
+                    <span>{mayorDetalle.quitado ? 'Descuento al mayor quitado' : 'Descuento al mayor aplicado'}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span>{mayorDetalle.quitado ? `${mayorDetalle.pct ? `${mayorDetalle.pct} · ` : ''}el total sube` : [mayorDetalle.pct, `-${mayorDetalle.descuento.toFixed(2)}`].filter(Boolean).join(' · ')}</span>
+                    {!esCompletadoSel && !tienePagos && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-auto h-8 bg-white"
+                        disabled={cambiandoMayor}
+                        onClick={() => void cambiarDescuentoMayor(mayorDetalle.quitado)}
+                      >
+                        {cambiandoMayor ? 'Guardando...' : mayorDetalle.quitado ? 'Volver a aplicar' : 'Quitar (Cashea)'}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               )}
+              </div>
             </DialogHeader>
 
             <div id="modal-scroll-container" className={`flex-none sm:flex-1 sm:overflow-y-auto tablet:flex-none tablet:overflow-visible bajo:flex-none bajo:overflow-visible p-4 sm:p-6 bg-[#f8f6f4] space-y-5 sm:min-h-0 ${showPaymentInline ? 'hidden' : ''}`}>
@@ -2778,8 +2849,20 @@ export default function Pedidos() {
                 </div>
               ) : selectedPedido ? (
                 <div className={`space-y-5 ${showPaymentInline ? 'hidden' : ''}`}>
-                  <div className="flex justify-between items-center">
-                    <div />
+                  <div className="flex flex-wrap justify-between items-center gap-3">
+                    {esCanceladoSel ? <div /> : (
+                      <div className="flex w-full sm:w-auto rounded-full border border-border bg-muted p-[3px]" role="tablist" aria-label="Partes del pedido">
+                        {([
+                          ['pago', `1. Pago${pagadoCompleto || marcadoSinPago ? ' ✓' : ''}`],
+                          ['prod', `2. Producción${esCompletadoSel ? ' ✓' : !puedeProducir ? ' 🔒' : ''}`],
+                        ] as const).map(([p, t]) => (
+                          <button key={p} type="button" role="tab" aria-selected={parteVentana === p} onClick={() => setParteVentana(p)}
+                            className={`flex-1 sm:flex-none whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${parteVentana === p ? 'bg-foreground text-white' : 'text-muted-foreground hover:text-foreground'}`}>
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <Button
                         size="sm"
@@ -2791,9 +2874,14 @@ export default function Pedidos() {
                         <ClipboardCopy className="mr-2 h-4 w-4" />
                         Copiar pedido
                       </Button>
-                      <Button size="sm" variant="outline" onClick={async () => { await loadProductosOptions(); setAddProductId(null); setAddPresentacionId(null); setAddPrecio(null); setAddCantidad(1); setProductSearchTerm(''); setShowProductDropdown(false); setAddModalOpen(true); }}>Agregar producto</Button>
+                      {enPago && !tienePagos && !esCompletadoSel && <Button size="sm" variant="outline" onClick={async () => { await loadProductosOptions(); setAddProductId(null); setAddPresentacionId(null); setAddPrecio(null); setAddCantidad(1); setProductSearchTerm(''); setShowProductDropdown(false); setAddModalOpen(true); }}>Agregar producto</Button>}
                     </div>
                   </div>
+                  {!enPago && !puedeProducir && !esCompletadoSel && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                      <b>Primero se registra el pago</b> en la parte <b>1. Pago</b> (o se marca Por cobrar / Regalía). Después se puede producir.
+                    </div>
+                  )}
                   <div className="overflow-auto rounded-xl border border-gray-200 bg-white shadow-sm">
                     <table className="w-full table-auto text-sm">
                       <thead className="bg-gray-50/80">
@@ -2803,7 +2891,7 @@ export default function Pedidos() {
                           <th className="hidden px-3 py-3 text-right sm:table-cell" title="Precio">Precio</th>
                           <th className="hidden px-3 py-3 text-center sm:table-cell" title="Cantidad">Cant.</th>
                           <th className="px-3 py-3 text-right" title="Subtotal">Subtotal</th>
-                          <th className="hidden px-3 py-3 text-center md:table-cell" title="Producción">Producción</th>
+                          {!enPago && <th className="hidden px-3 py-3 text-center md:table-cell" title="Producción">Producción</th>}
                         </tr>
                       </thead>
                       <tbody>
@@ -2827,7 +2915,7 @@ export default function Pedidos() {
                                   {/* Teléfono: cantidad, precio y producción debajo del nombre */}
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
                                     <span className="tabular-nums"><span className={ROJO_FUERTE}>{it.cantidad}</span> × {fmtDinero(it.precio_venta)}</span>
-                                    <span className={`inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium ${it.produccion_creada ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{it.produccion_creada ? 'Creada' : 'Pendiente'}</span>
+                                    {!enPago && <span className={`inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium ${it.produccion_creada ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{it.produccion_creada ? 'Creada' : 'Pendiente'}</span>}
                                   </div>
                                   {(it.set_etiqueta === 'mujer' || it.set_etiqueta === 'hombre') && (
                                     // Vino del Set toda ocasión de la tienda
@@ -2869,6 +2957,7 @@ export default function Pedidos() {
 
                                       const combined = [...(compsFromLine || []), ...(compsFromOrder || [])];
                                       if (combined.length > 0) {
+                                        if (enPago) return null; // la receta va en Producción
                                         return (
                                           <div className="mt-1 space-y-1 text-xs">
                                             {combined.map((c: any) => {
@@ -2892,8 +2981,13 @@ export default function Pedidos() {
                                       if (/^(cancel|complet)/i.test(String(selectedPedido?.estado || '').trim())) return null;
                                       return (
                                         <div className="mt-2 flex items-center gap-2">
-                                          <Button size="sm" variant="outline" onClick={() => openProduceModalForLine(it)}>Producir</Button>
-                                          {(() => {
+                                          {/* Producción: Producir solo con el pedido pagado completo o marcado Por cobrar / Regalía */}
+                                          {!enPago && (
+                                            <Button size="sm" variant="outline" onClick={() => openProduceModalForLine(it)} disabled={!puedeProducir}
+                                              title={puedeProducir ? 'Producir' : 'Primero se registra el pago (o se marca Por cobrar / Regalía)'}>Producir</Button>
+                                          )}
+                                          {/* Pago: Eliminar mientras el pedido no tenga pagos */}
+                                          {enPago && !tienePagos && (() => {
                                             const hasOrder = Boolean(it?.orden_produccion_id ?? it?.orden_id ?? it?.ordenes_produccion_id ?? it?.produccion_id ?? it?.produccionId);
                                             const createdFlag = (it?.produccion_creada === true);
                                             const canDelete = !hasOrder && !createdFlag;
@@ -2918,13 +3012,13 @@ export default function Pedidos() {
                             <td className="hidden whitespace-nowrap px-3 py-3 text-right tabular-nums sm:table-cell">{fmtDinero(it.precio_venta)}</td>
                             <td className={`hidden px-3 py-3 text-center tabular-nums sm:table-cell ${ROJO_FUERTE}`}>{it.cantidad}</td>
                             <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums">{fmtDinero(it.subtotal)}</td>
-                            <td className="hidden px-3 py-3 text-center md:table-cell">
+                            {!enPago && <td className="hidden px-3 py-3 text-center md:table-cell">
                               {it.produccion_creada ? (
                                 <span className="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2 py-[3px] text-[11.5px] font-medium text-green-800">Creada</span>
                               ) : (
                                 <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-[3px] text-[11.5px] font-medium text-amber-800">Pendiente</span>
                               )}
-                            </td>
+                            </td>}
                           </tr>
                         ))}
                       </tbody>
@@ -2932,7 +3026,7 @@ export default function Pedidos() {
                   </div>
 
                   {/* PC grande: descuentos y recargos a la izquierda, total a la derecha */}
-                  <div className="space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4 xl:space-y-0">
+                  <div className={`space-y-4 xl:grid xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-4 xl:space-y-0 ${enPago ? '' : 'hidden'}`}>
                     <div className="rounded-2xl border border-border bg-card p-4 sm:p-5">
                       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2">
                         <h3 className="font-bell-mt text-[19px] font-normal">Descuentos y recargos</h3>
@@ -3035,6 +3129,9 @@ export default function Pedidos() {
                           })}
                         </div>
                       )}
+                      {tienePagos ? (
+                        <p className="mt-3 text-xs text-muted-foreground">Con pagos registrados ya no se cambian los descuentos ni los recargos.</p>
+                      ) : (
                       <div className="mt-4 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
                         <div className="flex gap-2">
                           <Button size="sm" variant="outline" onClick={handleAddAjuste}>Agregar ajuste</Button>
@@ -3047,6 +3144,7 @@ export default function Pedidos() {
                           </Button>
                         </div>
                       </div>
+                      )}
                       <div className="mt-3 text-xs text-muted-foreground">
                         Vista previa: Subtotal ${ajustesPreview.total_base.toFixed(2)}
                         {ajustesPreview.descuento_cupon > 0 && ` - cupón $${ajustesPreview.descuento_cupon.toFixed(2)}`}
@@ -3095,7 +3193,7 @@ export default function Pedidos() {
                     </div>
                   </div>
                   {/* Vista de pagos en solo lectura (se puede abrir para pedidos completados) */}
-                  {selectedPedido && showPaymentsView && (
+                  {enPago && selectedPedido && showPaymentsView && (
                     <PagosDelPedido
                       pedidoId={Number(selectedPedido.id)}
                       pagos={((selectedPedido.pagos || selectedPedido.pagos_venta || selectedPedido.payments) || []) as any[]}
@@ -3120,7 +3218,7 @@ export default function Pedidos() {
                   )}
 
                   {/* Formulario compacto para añadir pago directamente (útil cuando pedido ya está completado) */}
-                  {selectedPedido && selectedPedido.estado === 'Completado' && (
+                  {enPago && selectedPedido && selectedPedido.estado === 'Completado' && (
                     isPedidoPaid(selectedPedido) ? (
                       <div className="mt-4 p-4 bg-green-50 border rounded text-sm text-green-800">
                         <div className="font-medium">Pedido pagado</div>
@@ -3487,6 +3585,13 @@ export default function Pedidos() {
                   }}
                   onSuccess={async (data: any) => {
                     const currentId = selectedPedido?.id;
+                    if (data?.solo_pago) {
+                      setShowPaymentInline(false);
+                      void refreshPagosMap();
+                      if (currentId) await openDetalle(Number(currentId));
+                      setParteVentana('prod');
+                      return;
+                    }
                     // Para que el listado muestre 'Pagado'. Sin esperar: la ventana se cierra ya.
                     void refreshPagosMap();
                     toast.success('Pedido completado y pago registrado');
@@ -3544,16 +3649,17 @@ export default function Pedidos() {
               <ResumenTamanos lineas={selectedPedido?.productos} conTotal className="w-full" />
               <div className="w-full flex flex-col md:flex-row tabletv:flex-wrap items-stretch md:items-center justify-between gap-2">
                 <div className="grid grid-cols-1 gap-1.5 sm:gap-2 md:flex">
+                  {enPago ? (<>
                   <Button size="lg" variant="default" onClick={() => {
                     if (ajustesDirty) {
                       toast.error('Guarda los ajustes antes de registrar el pago');
                       return;
                     }
                     setShowPaymentInline(true);
-                  }} disabled={selectedPedido?.estado === 'Cancelado' || isPedidoPaid(selectedPedido) || hasPendingProductionLines(selectedPedido) || ajustesDirty} className="h-10 sm:h-11 bg-foreground text-white hover:bg-black">
-                    Registrar pago y completar
+                  }} disabled={esCanceladoSel || esCompletadoSel || pagadoCompleto || ajustesDirty} className="h-10 sm:h-11 bg-foreground text-white hover:bg-black">
+                    Registrar pago
                   </Button>
-                  {selectedPedido?.estado === 'Completado' && (
+                  {(tienePagos || esCompletadoSel) && (
                     <Button size="lg" className="h-10 sm:h-11" variant={showPaymentsView ? 'default' : 'outline'} onClick={() => {
                       if (showPaymentsView) {
                         setShowPaymentsView(false);
@@ -3565,9 +3671,16 @@ export default function Pedidos() {
                       {showPaymentsView ? 'Ocultar pagos' : 'Ver pagos'}
                     </Button>
                   )}
-                  <Button size="lg" variant="outline" className="h-10 sm:h-11 border-amber-600/40 bg-transparent text-amber-800 hover:bg-amber-50 hover:text-amber-900" onClick={completarSinPago} disabled={completing || selectedPedido?.estado === 'Completado' || selectedPedido?.estado === 'Cancelado' || hasPendingProductionLines(selectedPedido) || ajustesDirty}>
-                    {completing ? 'Procesando...' : 'Completar sin registrar pago'}
-                  </Button>
+                  {!tienePagos && !esCompletadoSel && (
+                    <Button size="lg" variant="outline" className="h-10 sm:h-11 border-amber-600/40 bg-transparent text-amber-800 hover:bg-amber-50 hover:text-amber-900" onClick={() => void marcarSinPago()} disabled={completing || esCanceladoSel || marcadoSinPago || ajustesDirty}>
+                      {completing ? 'Procesando...' : 'Sin registrar pago'}
+                    </Button>
+                  )}
+                  </>) : (
+                    <Button size="lg" onClick={() => void completarDesdeProduccion()} disabled={completandoProduccion || !puedeProducir || hasPendingProductionLines(selectedPedido) || ajustesDirty} className="h-10 sm:h-11 bg-foreground text-white hover:bg-black">
+                      {completandoProduccion ? 'Completando...' : esCompletadoSel ? 'Pedido completado' : 'Completar pedido'}
+                    </Button>
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:gap-2 md:flex">
                   {selectedPedido?.estado === 'Cancelado' ? (
@@ -3575,7 +3688,7 @@ export default function Pedidos() {
                       {canceling ? 'Procesando...' : 'Activar pedido'}
                     </Button>
                   ) : (
-                    <Button variant="outline" onClick={handleCancelarPedido} disabled={canceling || selectedPedido?.estado === 'Completado'} className="h-9 sm:h-10 border-red-200 bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800">
+                    <Button variant="outline" onClick={handleCancelarPedido} disabled={canceling || esCompletadoSel || tienePagos} title={tienePagos ? 'Tiene pagos: no se cancela (se hace una devolución)' : undefined} className="h-9 sm:h-10 border-red-200 bg-transparent text-red-700 hover:bg-red-50 hover:text-red-800">
                       {canceling ? 'Procesando...' : 'Cancelar pedido'}
                     </Button>
                   )}
