@@ -2887,7 +2887,9 @@ export default function Pedidos() {
                                         );
                                       }
 
-                                      // No hay componentes disponibles: mostrar botones de producción y eliminación
+                                      // No hay componentes disponibles: mostrar botones de producción y eliminación.
+                                      // En un pedido cancelado o completado no se produce ni se quita nada (2026-12-21).
+                                      if (/^(cancel|complet)/i.test(String(selectedPedido?.estado || '').trim())) return null;
                                       return (
                                         <div className="mt-2 flex items-center gap-2">
                                           <Button size="sm" variant="outline" onClick={() => openProduceModalForLine(it)}>Producir</Button>
