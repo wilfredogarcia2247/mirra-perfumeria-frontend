@@ -130,6 +130,32 @@ const entregaInfo = (pedido: any): EntregaInfo | null => {
   return { etiqueta: type, Icono: Truck, etiquetaClase: 'border border-border bg-card text-foreground', cajaClase: 'border-border bg-card text-foreground' };
 };
 
+// Cobrar primero, producir después: segunda etiqueta de los pendientes (la calcula el servidor)
+const ETIQUETAS_COBRO: Record<string, [string, boolean]> = {
+  sin_pago: ['Sin pago', false],
+  parcial: ['Pago parcial', false],
+  pagado: ['Pagado · por producir', true],
+  por_cobrar: ['Por cobrar · por producir', true],
+  regalia: ['Regalía · por producir', true],
+};
+function EtiquetaCobro({ pedido }: { pedido: any }) {
+  if (String(pedido?.estado || '').trim().toLowerCase() !== 'pendiente') return null;
+  const e = ETIQUETAS_COBRO[String(pedido?.detalle_cobro || '')];
+  if (!e) return null;
+  const [texto, producir] = e;
+  return (
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-[2px] text-[10.5px] font-medium ${producir ? 'border border-[#bcd3ef] bg-[#eef4fb] text-[#1f4f86]' : 'border border-amber-200 bg-amber-50 text-amber-800'}`}>{texto}</span>
+  );
+}
+// Filtros "Por cobrar" y "Por producir" = partes de Pendiente
+const FILTROS_COBRO: Record<string, string> = { 'Por cobrar': 'por_cobrar', 'Por producir': 'por_producir' };
+const coincideFiltro = (p: any, filtro: string) => {
+  if (!filtro) return true;
+  const cobro = FILTROS_COBRO[filtro];
+  if (cobro) return String(p?.estado || '').trim().toLowerCase() === 'pendiente' && p?.grupo_cobro === cobro;
+  return String(p?.estado || p?.status || '').toLowerCase() === filtro.toLowerCase();
+};
+
 // Fidelización: cuántos pedidos completados lleva el cliente y cuánto ha comprado (con descuentos, sin delivery)
 function ClienteHistorialBadge({ historial }: { historial?: { pedidos_completados: number; monto_total: number } | null }) {
   if (!historial) return null;
@@ -313,7 +339,7 @@ export default function Pedidos() {
   const [limit] = useState(12);
   const [loading, setLoading] = useState(true);
   const [selectedStatus, setSelectedStatus] = useState<string>('');
-  const [stats, setStats] = useState({ todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0 });
+  const [stats, setStats] = useState({ todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0, porCobrar: 0, porProducir: 0 });
   // Filtro "solo pedidos con cupón" y resumen de descuentos aplicados
   const [conCupon, setConCupon] = useState(false);
   const [cuponesResumen, setCuponesResumen] = useState<any[]>([]);
@@ -389,6 +415,8 @@ export default function Pedidos() {
   const statusDotClass = (s: string) => {
     const k = s.toLowerCase();
     if (k === 'pendiente') return 'bg-amber-500';
+    if (k === 'por cobrar') return 'bg-amber-400';
+    if (k === 'por producir') return 'bg-[#1f4f86]';
     if (k === 'enviado') return 'bg-blue-500';
     if (k === 'completado') return 'bg-green-500';
     if (k === 'cancelado') return 'bg-red-500';
@@ -413,7 +441,9 @@ export default function Pedidos() {
         pendiente: res.Pendiente || 0,
         enviado: res.Enviado || 0,
         completado: res.Completado || 0,
-        cancelado: res.Cancelado || 0
+        cancelado: res.Cancelado || 0,
+        porCobrar: Number(res.PorCobrar || 0),
+        porProducir: Number(res.PorProducir || 0),
       });
       setCuponesTotales({
         pedidos: Number(res.CuponesAplicados || 0),
@@ -446,7 +476,8 @@ export default function Pedidos() {
         await fetchStats();
         await fetchCuponesResumen();
 
-        const res = await getPedidosPaginated(page, limit, selectedStatus || undefined, conCupon);
+        const cobroSel = FILTROS_COBRO[selectedStatus];
+        const res = await getPedidosPaginated(page, limit, cobroSel ? 'Pendiente' : (selectedStatus || undefined), conCupon, cobroSel);
         // Handle response structure: { data: [], total: 50, page: 1, limit: 12, totalPages: 5 }
         const list = Array.isArray(res) ? res : (res?.data || []);
         setPedidos(sortPedidosByDateDesc(list));
@@ -489,9 +520,7 @@ export default function Pedidos() {
         if (!vigente) return; // ya se escribió otra cosa
         const list = Array.isArray(res) ? res : (res?.data || (res && res.id ? [res] : []));
         setSearchResults(list);
-        const shown = selectedStatus
-          ? list.filter((p: any) => String(p?.estado || p?.status || '').toLowerCase() === selectedStatus.toLowerCase())
-          : list;
+        const shown = list.filter((p: any) => coincideFiltro(p, selectedStatus));
         const shownFinal = conCupon
           ? shown.filter((p: any) => Boolean(p?.cupon_codigo))
           : shown;
@@ -556,13 +585,17 @@ export default function Pedidos() {
   };
 
   // "Enviado" no se usa en la tienda (ningún botón lo marca); se quitó de las pestañas
-  const allStatuses = ['Pendiente', 'Completado', 'Cancelado'];
+  const allStatuses = ['Pendiente', 'Por cobrar', 'Por producir', 'Completado', 'Cancelado'];
   const searchStats = useMemo(() => {
-    const counts = { todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0 };
+    const counts = { todos: 0, pendiente: 0, enviado: 0, completado: 0, cancelado: 0, porCobrar: 0, porProducir: 0 };
     for (const p of searchResults) {
       counts.todos += 1;
       const k = String(p?.estado || p?.status || '').toLowerCase();
-      if (k === 'pendiente') counts.pendiente += 1;
+      if (k === 'pendiente') {
+        counts.pendiente += 1;
+        if (p?.grupo_cobro === 'por_producir') counts.porProducir += 1;
+        else if (p?.grupo_cobro === 'por_cobrar') counts.porCobrar += 1;
+      }
       else if (k === 'enviado') counts.enviado += 1;
       else if (k === 'completado') counts.completado += 1;
       else if (k === 'cancelado') counts.cancelado += 1;
@@ -573,6 +606,8 @@ export default function Pedidos() {
   const countFor = (st: string) => {
     const k = st.toLowerCase();
     if (k === 'pendiente') return chipStats.pendiente;
+    if (k === 'por cobrar') return chipStats.porCobrar;
+    if (k === 'por producir') return chipStats.porProducir;
     if (k === 'enviado') return chipStats.enviado;
     if (k === 'completado') return chipStats.completado;
     if (k === 'cancelado') return chipStats.cancelado;
@@ -2437,10 +2472,11 @@ export default function Pedidos() {
             {allStatuses.map((s) => (
               <button
                 key={s}
-                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] transition-colors duration-150 min-h-[36px] ${selectedStatus === s ? 'border-foreground bg-foreground text-white font-medium' : 'border-input bg-card text-foreground hover:border-foreground/40'}`}
+                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] transition-colors duration-150 min-h-[36px] ${selectedStatus === s ? (s === 'Por producir' ? 'border-[#1f4f86] bg-[#1f4f86] text-white font-medium' : 'border-foreground bg-foreground text-white font-medium') : (s === 'Por producir' ? 'border-[#bcd3ef] bg-card text-foreground hover:border-[#1f4f86]/60' : 'border-input bg-card text-foreground hover:border-foreground/40')}`}
                 onClick={() => cambiarPestana(selectedStatus === s ? '' : s)}
+                title={s === 'Por cobrar' ? 'Pendientes sin pago o con pago parcial' : s === 'Por producir' ? 'Pendientes pagados, o marcados Por cobrar / Regalía' : undefined}
               >
-                <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${statusDotClass(s)}`} />
+                {selectedStatus !== s && <span className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${statusDotClass(s)}`} />}
                 {s} <span className="text-xs opacity-60">{countFor(s)}</span>
               </button>
             ))}
@@ -2487,6 +2523,7 @@ export default function Pedidos() {
                             <span className="inline-flex items-center px-1.5 py-[2px] rounded-full text-[10px] font-medium bg-red-50 text-red-600 border border-red-200">Sin pago</span>
                           )
                         )}
+                        <EtiquetaCobro pedido={p} />
                         <EntregaBadge pedido={p} />
                         <MarcaSet productos={p.productos} />
                         {Array.isArray(p.productos) && p.productos.length > 0
@@ -2544,7 +2581,8 @@ export default function Pedidos() {
                           <TableCell className="font-medium text-sm">{fmtCliente(p)}</TableCell>
                           <TableCell className="text-xs text-muted-foreground tabular-nums">{fmtFecha(p)}</TableCell>
                           <TableCell>
-                            <div className="inline-flex items-center gap-1.5">
+                            {/* Con la etiqueta de cobro van una debajo de la otra (la tabla cabe en la tablet) */}
+                            <div className={p?.detalle_cobro && estado.toLowerCase() === 'pendiente' ? 'flex flex-col items-start gap-1' : 'inline-flex items-center gap-1.5'}>
                               <span className={`inline-flex items-center gap-1 px-2 py-[3px] rounded-full text-[11.5px] font-medium ${statusBadgeClass(estado)}`}>
                                 <span className={`inline-block w-[5px] h-[5px] rounded-full flex-shrink-0 ${statusDotClass(estado)}`} />
                                 {estado}
@@ -2556,6 +2594,7 @@ export default function Pedidos() {
                                   <span className="inline-flex items-center px-1.5 py-[2px] rounded-full text-[10px] font-medium bg-red-50 text-red-600 border border-red-200">Sin pago</span>
                                 )
                               )}
+                              <EtiquetaCobro pedido={p} />
                             </div>
                           </TableCell>
                           <TableCell>

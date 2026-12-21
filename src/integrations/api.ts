@@ -210,9 +210,11 @@ export async function anotarDeliverysDelDia(fecha: string): Promise<{ gasto_id: 
   return apiFetch('/contabilidad/deliverys-del-dia', { method: 'POST', body: JSON.stringify({ fecha }) });
 }
 
-export async function getPedidosPaginated(page = 1, limit = 12, estado?: string, conCupon?: boolean) {
+// cobro: 'por_cobrar' | 'por_producir' (partes de Pendiente: cobrar primero, producir después)
+export async function getPedidosPaginated(page = 1, limit = 12, estado?: string, conCupon?: boolean, cobro?: string) {
   let url = `/pedidos-venta/paginated?page=${page}&limit=${limit}`;
   if (estado) url += `&estado=${encodeURIComponent(estado)}`;
+  if (cobro) url += `&cobro=${encodeURIComponent(cobro)}`;
   if (conCupon) url += `&con_cupon=true`;
   return apiFetch(url);
 }
