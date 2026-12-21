@@ -716,7 +716,8 @@ export default function Pedidos() {
     return { usd, bs: `${simbolo} ${converted.toFixed(2)}` };
   };
 
-  function isPedidoPaid(p: any) {
+  // Pagado = lo pagado llega al total (pagar de más también cuenta). En "salida" deja pagado y total en $.
+  function isPedidoPaid(p: any, salida?: { pagado: number; total: number }) {
     try {
       if (p?.pagado === true || p?.is_paid === true) return true;
 
@@ -737,8 +738,7 @@ export default function Pedidos() {
           p?.orderId;
         const pidNum = Number(candidate);
         if ((!pagos || pagos.length === 0) && pagosMap && Number.isFinite(pidNum) && pidNum > 0) {
-          const mapped = pagosMap[pidNum];
-          if (Array.isArray(mapped) && mapped.length > 0) return true;
+          // (antes cualquier pago aquí contaba como pagado completo; ahora se suman abajo)
         }
       } catch (e) {
         // ignore mapping errors
@@ -815,9 +815,11 @@ export default function Pedidos() {
 
       const tol = 0.05;
       if ((!Number.isFinite(sumEq) || sumEq === 0) && (!tasaVal || Number.isNaN(Number(tasaVal)))) {
-        return Number.isFinite(sumRawMonto) && Math.abs(sumRawMonto - expectedTotal) <= tol;
+        if (salida) { salida.pagado = sumRawMonto; salida.total = expectedTotal; }
+        return Number.isFinite(sumRawMonto) && sumRawMonto >= expectedTotal - tol;
       }
-      return Number.isFinite(sumEq) && Math.abs(sumEq - expectedTotal) <= tol;
+      if (salida) { salida.pagado = sumEq; salida.total = expectedTotal; }
+      return Number.isFinite(sumEq) && sumEq >= expectedTotal - tol;
     } catch (e) {
       return false;
     }
@@ -877,7 +879,13 @@ export default function Pedidos() {
   const estadoSel = String(selectedPedido?.estado || '').trim().toLowerCase();
   const esCompletadoSel = estadoSel.startsWith('complet');
   const esCanceladoSel = estadoSel.startsWith('cancel');
-  const pagadoCompleto = selectedPedido ? isPedidoPaid(selectedPedido) : false;
+  const cuentaPago = { pagado: 0, total: 0 };
+  const pagadoCompleto = selectedPedido ? isPedidoPaid(selectedPedido, cuentaPago) : false;
+  // Pagó de más (p. ej. quitaron un perfume después de pagar): se avisa, pero se puede producir
+  const pagoDeMas = tienePagos && cuentaPago.total > 0 && cuentaPago.pagado > cuentaPago.total + 0.05 ? roundMoney(cuentaPago.pagado - cuentaPago.total) : 0;
+  // Con Cashea no se cambian los perfumes (el servidor también lo bloquea)
+  const tieneCashea = pagosDelSeleccionado.some((p: any) => Boolean(p?.cashea_parte));
+  const puedeCambiarPerfumes = !esCanceladoSel && !esCompletadoSel && !tieneCashea;
   const marcadoSinPago = !tienePagos && (selectedPedido?.por_cobrar === true || selectedPedido?.regalia === true);
   const puedeProducir = !esCanceladoSel && !esCompletadoSel && (pagadoCompleto || selectedPedido?.por_cobrar === true || selectedPedido?.regalia === true);
   const enPago = esCanceladoSel || parteVentana === 'pago';
@@ -2874,9 +2882,19 @@ export default function Pedidos() {
                         <ClipboardCopy className="mr-2 h-4 w-4" />
                         Copiar pedido
                       </Button>
-                      {enPago && !tienePagos && !esCompletadoSel && <Button size="sm" variant="outline" onClick={async () => { await loadProductosOptions(); setAddProductId(null); setAddPresentacionId(null); setAddPrecio(null); setAddCantidad(1); setProductSearchTerm(''); setShowProductDropdown(false); setAddModalOpen(true); }}>Agregar producto</Button>}
+                      {enPago && puedeCambiarPerfumes && <Button size="sm" variant="outline" onClick={async () => { await loadProductosOptions(); setAddProductId(null); setAddPresentacionId(null); setAddPrecio(null); setAddCantidad(1); setProductSearchTerm(''); setShowProductDropdown(false); setAddModalOpen(true); }}>Agregar producto</Button>}
                     </div>
                   </div>
+                  {pagoDeMas > 0 && !esCanceladoSel && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                      <b>Pagó ${pagoDeMas.toFixed(2)} de más:</b> devuelve la diferencia o corrige el pago.
+                    </div>
+                  )}
+                  {enPago && tienePagos && !pagadoCompleto && !esCanceladoSel && !esCompletadoSel && cuentaPago.total > 0 && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
+                      <b>Falta cobrar ${roundMoney(cuentaPago.total - cuentaPago.pagado).toFixed(2)}</b> (el total cambió o el pago fue parcial): toca <b>Registrar pago</b> para cobrar la diferencia.
+                    </div>
+                  )}
                   {!enPago && !puedeProducir && !esCompletadoSel && (
                     <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900">
                       <b>Primero se registra el pago</b> en la parte <b>1. Pago</b> (o se marca Por cobrar / Regalía). Después se puede producir.
@@ -2986,8 +3004,8 @@ export default function Pedidos() {
                                             <Button size="sm" variant="outline" onClick={() => openProduceModalForLine(it)} disabled={!puedeProducir}
                                               title={puedeProducir ? 'Producir' : 'Primero se registra el pago (o se marca Por cobrar / Regalía)'}>Producir</Button>
                                           )}
-                                          {/* Pago: Eliminar mientras el pedido no tenga pagos */}
-                                          {enPago && !tienePagos && (() => {
+                                          {/* Pago: Eliminar mientras no se haya producido ni pagado con Cashea */}
+                                          {enPago && puedeCambiarPerfumes && (() => {
                                             const hasOrder = Boolean(it?.orden_produccion_id ?? it?.orden_id ?? it?.ordenes_produccion_id ?? it?.produccion_id ?? it?.produccionId);
                                             const createdFlag = (it?.produccion_creada === true);
                                             const canDelete = !hasOrder && !createdFlag;

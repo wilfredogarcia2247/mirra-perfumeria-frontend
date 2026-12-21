@@ -231,7 +231,15 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
         setPedidoAjustes(ajustesList);
         // Si el pedido ya tiene pagos registrados, mapearlos al estado de pagos para mostrarlos y tomarlos en cuenta
         try {
-          const rawPagos = p?.pagos || p?.pagos_venta || p?.pagosVenta || p?.payments || [];
+          let rawPagos = p?.pagos || p?.pagos_venta || p?.pagosVenta || p?.payments || [];
+          // El detalle del pedido no trae sus pagos: pedirlos aparte (con su equivalente en $ ya calculado)
+          if (!Array.isArray(rawPagos) || rawPagos.length === 0) {
+            try {
+              const rp: any = await getPagosByPedido(pedidoId);
+              rawPagos = Array.isArray(rp) ? rp : (rp?.data || []);
+            } catch { rawPagos = []; }
+          }
+          rawPagos = (rawPagos || []).filter((pay: any) => Number(pay?.monto ?? pay?.amount ?? 0) > 0);
           if (Array.isArray(rawPagos) && rawPagos.length > 0) {
             const mapped = rawPagos.map((pay: any) => {
               const monto = Number(pay?.monto ?? pay?.amount ?? 0);
@@ -240,8 +248,10 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
               const referencia = pay?.referencia ?? pay?.ref ?? '';
               const fecha_transaccion = pay?.fecha_transaccion ?? pay?.created_at ?? pay?.createdAt ?? null;
               // intentar calcular equivalencia si el pago trae información de tasa o el pedido tiene tasa
-              let equivalencia: number | null = null;
-              try {
+              // El servidor ya manda el equivalente en $ de cada pago (con su moneda y su tasa)
+              const usdServidor = pay?.monto_usd != null && Number.isFinite(Number(pay.monto_usd)) ? Number(pay.monto_usd) : null;
+              let equivalencia: number | null = usdServidor;
+              if (usdServidor === null) try {
                 const tval = pay?.tasa_monto ?? pay?.tasa?.monto ?? p?.tasa_cambio_monto ?? p?.tasa?.monto ?? null;
                 const tn = typeof tval === 'number' ? tval : (tval ? Number(String(tval).replace(',', '.')) : null);
                 if (Number.isFinite(monto) && Number.isFinite(tn) && tn !== 0) {
@@ -258,13 +268,16 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
                 referencia,
                 fecha_transaccion,
                 equivalencia,
-                forma_nombre: getFormaNameById(forma_pago_id),
-                banco_nombre: getBancoNameById(banco_id),
+                forma_nombre: pay?.forma_nombre ?? getFormaNameById(forma_pago_id),
+                banco_nombre: pay?.banco_nombre ?? getBancoNameById(banco_id),
                 existing: true,
               };
             });
             // Añadir los pagos existentes antes de cualquier pago nuevo
             setPayments((cur) => [...mapped, ...cur]);
+            // Ya pagó una parte (p. ej. se agregó un perfume después de pagar): abrir en "Varios pagos"
+            // para ver lo pagado y cobrar solo la diferencia
+            if (mapped.length > 0) setPaymentMode((m) => (m === 'cashea' ? m : 'multiple'));
           }
         } catch (e) {
           // ignore mapping errors
