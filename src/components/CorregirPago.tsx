@@ -1,5 +1,7 @@
 // Ventana del pedido → Ver pagos → "Corregir" (permiso "Corregir pagos"). Cambia banco, forma de pago, monto,
 // referencia y día de un pago ya anotado; pide el motivo. El servidor guarda cómo estaba (services/corregirPago.js).
+// Cashea (2026-12-21): la parte que financió Cashea solo cambia el día; al cambiar el día de la inicial,
+// el servidor mueve también la parte financiada al mismo día.
 import { useMemo, useState } from 'react';
 import { corregirPago } from '@/integrations/api';
 
@@ -43,6 +45,8 @@ export function CorregirPago({ pago, bancos, formasGlobales, onListo, onCancelar
   const [motivo, setMotivo] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
+  const soloDia = pago?.cashea_parte === 'financiado';
+  const esInicial = pago?.cashea_parte === 'inicial';
 
   const monedaAntes = monedaDe(pago?.banco_moneda || pago?.banco?.moneda || pago?.tasa_simbolo || (pago?.moneda === 'Bs' ? 'BS' : pago?.moneda));
   const monedaNueva = banco ? monedaDe(banco.moneda) : monedaAntes;
@@ -58,6 +62,20 @@ export function CorregirPago({ pago, bancos, formasGlobales, onListo, onCancelar
 
   const guardar = async () => {
     setError('');
+    if (soloDia) {
+      if (!dia || dia === diaInicial) return setError('Elige el día nuevo');
+      if (motivo.trim().length < 3) return setError('Escribe el motivo de la corrección');
+      setGuardando(true);
+      try {
+        await corregirPago(Number(pago.id), { dia, motivo: motivo.trim() });
+        await onListo();
+      } catch (e: any) {
+        setError(e?.message || 'No se pudo corregir el pago');
+      } finally {
+        setGuardando(false);
+      }
+      return;
+    }
     const n = leerMonto(monto);
     if (bancoId == null) return setError('Elige el banco');
     if (!formaValida) return setError('Elige la forma de pago');
@@ -84,7 +102,11 @@ export function CorregirPago({ pago, bancos, formasGlobales, onListo, onCancelar
 
   return (
     <div className="mt-3 space-y-3 border-t border-border pt-3">
+      {soloDia && (
+        <p className="text-xs text-muted-foreground">En la parte de Cashea solo se cambia el día: de él salen la semana del depósito y la 2.ª parte.</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
+        {!soloDia && (<>
         <label className="block text-xs font-medium">
           Banco o cuenta
           <select className={`${campo} mt-1`} value={bancoId ?? ''} onChange={(e) => elegirBanco(Number(e.target.value))}>
@@ -107,12 +129,18 @@ export function CorregirPago({ pago, bancos, formasGlobales, onListo, onCancelar
           Referencia
           <input className={`${campo} mt-1`} inputMode="numeric" value={referencia} onChange={(e) => setReferencia(e.target.value)} />
         </label>
+        </>)}
         <label className="block text-xs font-medium">
           Día del pago
           <input type="date" className={`${campo} mt-1`} value={dia} max={hoy()} onChange={(e) => setDia(e.target.value)} />
         </label>
       </div>
-      {cambiaMoneda && (
+      {esInicial && dia && dia !== diaInicial && (
+        <p role="status" className="rounded-md border border-[#ddd2f3] bg-[#f6f2fd] px-3 py-2 text-xs text-[#5b3fa0]">
+          La parte que financió Cashea también pasa a este día.
+        </p>
+      )}
+      {!soloDia && cambiaMoneda && (
         <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
           Este banco es en {monedaNueva} y el pago estaba en {monedaAntes}: escribe el monto en {monedaNueva}.
         </p>

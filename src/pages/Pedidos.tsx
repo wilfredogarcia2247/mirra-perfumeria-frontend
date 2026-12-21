@@ -1,6 +1,34 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
+import { agruparPorSet, lineasConSets, NOMBRE_SET, type EtiquetaSet } from '@/lib/setsPedido';
+
+// Cantidad y tamaño de cada perfume resaltados (pedido del dueño 2026-12-21): rojo y negrita en la ventana del pedido,
+// negrita en "Copiar pedido". El tamaño se lee del nombre ("… Presentación 100ml").
+const ML_EN_NOMBRE = /(\d+(?:[.,]\d+)?\s*ml)\b/i;
+const ROJO_FUERTE = 'font-bold text-red-600';
+function NombreConMl({ nombre }: { nombre: string }) {
+  const partes = nombre.split(ML_EN_NOMBRE);
+  if (partes.length < 3) return <>{nombre}</>;
+  return <>{partes.map((t, i) => (i % 2 === 1 ? <span key={i} className={ROJO_FUERTE}>{t}</span> : t))}</>;
+}
+const nombreConMlNegrita = (nombre: string) => nombre.replace(ML_EN_NOMBRE, '*$1*');
+
+// Marca "🎁 Set para ella / para él" en la lista y en la ventana del pedido (pedido del dueño 2026-12-21):
+// para saber de un vistazo que el cliente compró el Set toda ocasión.
+function MarcaSet({ productos, className = '' }: { productos: any; className?: string }) {
+  if (!Array.isArray(productos) || productos.length === 0) return null;
+  const { sets } = agruparPorSet(productos, (l: any) => l?.set_etiqueta);
+  if (sets.length === 0) return null;
+  return (
+    <>
+      {sets.map((s) => (
+        <span key={s.etiqueta} className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#b08a57]/60 bg-[#fbf5ea] px-1.5 py-[2px] text-[10.5px] font-semibold text-[#7a5c33] ${className}`}>
+          🎁 {NOMBRE_SET[s.etiqueta]}
+        </span>
+      ))}
+    </>
+  );
+}
 import { Layout } from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -1055,7 +1083,8 @@ export default function Pedidos() {
         || 'Producto',
       ).trim();
       const quantity = Number(product.cantidad);
-      return `• ${name}${Number.isFinite(quantity) && quantity > 1 ? ` × ${quantity}` : ''}`;
+      // Cantidad siempre y en negrita, igual que el tamaño (pedido del dueño 2026-12-21)
+      return `• ${nombreConMlNegrita(name)}${Number.isFinite(quantity) && quantity > 0 ? ` *× ${quantity}*` : ''}`;
     });
     const exchangeRate = fmtTasa(selectedPedido);
     // Montos en $ y, si el pedido tiene tasa, también en Bs: "$29,10 (Bs 247,35)"
@@ -2378,6 +2407,7 @@ export default function Pedidos() {
                           )
                         )}
                         <EntregaBadge pedido={p} />
+                        <MarcaSet productos={p.productos} />
                         {Array.isArray(p.productos) && p.productos.length > 0
                           ? <ResumenTamanos lineas={p.productos} />
                           : <span className="text-xs text-muted-foreground">{fmtProductosCount(p)} prod.</span>}
@@ -2447,7 +2477,12 @@ export default function Pedidos() {
                               )}
                             </div>
                           </TableCell>
-                          <TableCell>{entregaInfo(p) ? <EntregaBadge pedido={p} /> : <span className="text-xs text-muted-foreground">—</span>}</TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap items-center gap-1">
+                              {entregaInfo(p) ? <EntregaBadge pedido={p} /> : <span className="text-xs text-muted-foreground">—</span>}
+                              <MarcaSet productos={p.productos} />
+                            </div>
+                          </TableCell>
                           <TableCell className="max-w-[220px]">
                             {Array.isArray(p.productos) && p.productos.length > 0
                               ? <ResumenTamanos lineas={p.productos} />
@@ -2575,6 +2610,7 @@ export default function Pedidos() {
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><FileText className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.cedula || selectedPedido.cliente_cedula || '-'}</span>
                     <span className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1"><Phone className="w-3.5 h-3.5 text-gray-400" /> {selectedPedido.telefono || selectedPedido.cliente_telefono || '-'}</span>
                     <span className="rounded-full border border-border bg-card px-2.5 py-1">Tasa: {(fmtTasa(selectedPedido) || 0).toFixed(4)}</span>
+                    <MarcaSet productos={selectedPedido.productos} className="px-2.5 py-1 text-xs" />
                     {String(selectedPedido.estado || '').toLowerCase() === 'completado'
                       && ![...(selectedPedido.pagos || []), ...(pagosMap[Number(selectedPedido.id)] || [])].some((p: any) => Number(p?.monto) > 0) && (
                       <MarcaSinPago
@@ -2787,10 +2823,10 @@ export default function Pedidos() {
                                   }} />
                                 </div>
                                 <div className="min-w-0 flex-1">
-                                  <div className="font-medium leading-snug text-foreground [overflow-wrap:anywhere]">{it.producto_nombre || it.nombre || '-'}</div>
+                                  <div className="font-medium leading-snug text-foreground [overflow-wrap:anywhere]"><NombreConMl nombre={String(it.producto_nombre || it.nombre || '-')} /></div>
                                   {/* Teléfono: cantidad, precio y producción debajo del nombre */}
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground sm:hidden">
-                                    <span className="tabular-nums">{it.cantidad} × {fmtDinero(it.precio_venta)}</span>
+                                    <span className="tabular-nums"><span className={ROJO_FUERTE}>{it.cantidad}</span> × {fmtDinero(it.precio_venta)}</span>
                                     <span className={`inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium ${it.produccion_creada ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{it.produccion_creada ? 'Creada' : 'Pendiente'}</span>
                                   </div>
                                   {(it.set_etiqueta === 'mujer' || it.set_etiqueta === 'hombre') && (
@@ -2878,7 +2914,7 @@ export default function Pedidos() {
                               </div>
                             </td>
                             <td className="hidden whitespace-nowrap px-3 py-3 text-right tabular-nums sm:table-cell">{fmtDinero(it.precio_venta)}</td>
-                            <td className="hidden px-3 py-3 text-center tabular-nums sm:table-cell">{it.cantidad}</td>
+                            <td className={`hidden px-3 py-3 text-center tabular-nums sm:table-cell ${ROJO_FUERTE}`}>{it.cantidad}</td>
                             <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums">{fmtDinero(it.subtotal)}</td>
                             <td className="hidden px-3 py-3 text-center md:table-cell">
                               {it.produccion_creada ? (

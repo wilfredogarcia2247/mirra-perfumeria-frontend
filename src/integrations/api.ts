@@ -763,7 +763,7 @@ export async function deshacerDepositoCashea(id: number) {
   return apiFetch(`/pagos/cashea/depositos/${id}`, { method: 'DELETE' });
 }
 // Corregir un pago ya anotado (permiso "Corregir pagos"; se guarda el motivo y cómo estaba)
-export async function corregirPago(pagoId: number, datos: { banco_id: number; forma_pago_id: number; monto: number; referencia: string; dia?: string; motivo: string }) {
+export async function corregirPago(pagoId: number, datos: { banco_id?: number; forma_pago_id?: number; monto?: number; referencia?: string; dia?: string; motivo: string }) {
   return apiFetch(`/pagos/${pagoId}/corregir`, { method: 'PUT', body: JSON.stringify(datos) });
 }
 export async function getCorreccionesDePedido(pedidoId: number) {
