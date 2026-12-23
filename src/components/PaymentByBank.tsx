@@ -1831,7 +1831,8 @@ export default function PaymentByBank({ pedidoId, onSuccess, onClose, embedded =
       <div className={`${embedded ? 'p-4 sm:p-5' : 'p-4 sm:p-6'} overflow-y-auto flex-1 min-h-0`}>
         {paymentMode === 'cashea' ? (
           <CasheaPago pedidoId={pedidoId} pedido={pedidoData} bancos={bancosVisibles as any} formasGlobales={globalFormas}
-            pagadoAntes={pagadoAntes} loading={loading} error={errors} onGuardar={pagarConCashea}
+            pagadoAntes={pagadoAntes} recargos={pedidoAjustes.filter((a) => String(a.tipo || '').toLowerCase() === 'recargo')}
+            loading={loading} error={errors} onGuardar={pagarConCashea}
             onPedidoActualizado={(p) => {
               setPedidoData(p);
               const t = Number(p?.total_final ?? p?.total ?? 0);
