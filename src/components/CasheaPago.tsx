@@ -5,6 +5,8 @@
 // El servidor vuelve a calcular la parte de Cashea al guardar; aquí solo se muestra.
 // "El cliente paga aparte" (2026-12-23): los recargos del pedido (delivery, bolsa...) que marque se cobran con un
 // pago normal y no entran en la inicial ni en lo que financia Cashea. Solo los recargos que ya tiene el pedido.
+// "Lo pagó junto con la inicial" (marcada al abrir si hay inicial): una sola transferencia; se escribe lo que pagó en
+// total y el servidor separa lo de aparte (mismo banco, forma y referencia; los dos pagos quedan unidos).
 import React, { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { getPedidoVenta, setDescuentoMayorPedido } from '@/integrations/api';
@@ -16,7 +18,7 @@ type Banco = { id: number; nombre: string; moneda?: string | null; formas_pago?:
 export type DatosCashea = {
   inicial: { banco_id: number; forma_pago_id: number; monto: number; referencia: string; fecha_transaccion: string } | null;
   sin_inicial: boolean;
-  aparte?: { banco_id: number; forma_pago_id: number; monto: number; referencia: string; fecha_transaccion: string; ajuste_ids: number[] } | null;
+  aparte?: { banco_id?: number; forma_pago_id?: number; monto?: number; referencia?: string; fecha_transaccion?: string; ajuste_ids: number[]; junto?: boolean } | null;
   cuotas: 3 | 6;
   orden: string;
 };
@@ -101,15 +103,18 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
   const [montoAp, setMontoAp] = useState('');
   const [montoApEscrito, setMontoApEscrito] = useState(false); // si lo corrigió a mano, ya no se recalcula
   const [referenciaAp, setReferenciaAp] = useState('');
+  const [junto, setJunto] = useState(true); // lo de aparte vino en la misma transferencia que la inicial
 
   const tasa = Number(ped?.tasa_cambio_monto) > 1 ? Number(ped.tasa_cambio_monto) : 0;
   const enBs = esBs(banco?.moneda);
   const total = totalDePedido(ped);
   const montoN = leerNumero(monto);
-  const inicialUsd = sinInicial ? 0 : r2(enBs ? (tasa > 0 ? montoN / tasa : 0) : montoN);
+  // Junto: el monto escrito es lo que pagó en total (inicial + aparte); lo de aparte son los recargos marcados
+  const pagadoUsd = sinInicial ? 0 : r2(enBs ? (tasa > 0 ? montoN / tasa : 0) : montoN);
   const enBsAp = esBs(bancoAp?.moneda);
   const recargosMarcadosUsd = r2(listaRecargos.filter((r) => marcados.includes(r.id)).reduce((s, r) => s + r.usd, 0));
   const hayAparte = marcados.length > 0 && listaRecargos.length > 0;
+  const esJunto = hayAparte && junto && !sinInicial;
   // Monto sugerido: lo marcado, en la moneda del banco (Bs con la tasa del pedido)
   useEffect(() => {
     if (montoApEscrito) return;
@@ -117,7 +122,9 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
     setMontoAp(sug > 0 ? sug.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '');
   }, [recargosMarcadosUsd, enBsAp, tasa, montoApEscrito]);
   const montoApN = leerNumero(montoAp);
-  const aparteUsd = hayAparte ? r2(enBsAp ? (tasa > 0 ? montoApN / tasa : 0) : montoApN) : 0;
+  const aparteUsd = !hayAparte ? 0 : esJunto ? recargosMarcadosUsd : r2(enBsAp ? (tasa > 0 ? montoApN / tasa : 0) : montoApN);
+  const inicialUsd = esJunto ? r2(Math.max(0, pagadoUsd - aparteUsd)) : pagadoUsd;
+  const aparteEnBancoInicial = enBs ? r2(recargosMarcadosUsd * tasa) : recargosMarcadosUsd;
   const formaApNombre = formasAp.find((f) => f.id === formaApId)?.nombre || '';
   const financiado = r2(Math.max(0, total - pagadoAntes - inicialUsd - aparteUsd));
   const marcar = (id: number) => { setMarcados((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id])); setMontoApEscrito(false); setAviso(null); };
@@ -145,10 +152,11 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
     if (!sinInicial) {
       if (!bancoId) return setAviso('Elige el banco de la inicial.');
       if (!formaId) return setAviso('Elige la forma de pago de la inicial.');
-      if (!(montoN > 0)) return setAviso('Escribe el monto de la inicial. Si no pagó inicial, toca "Sin inicial".');
+      if (!(montoN > 0)) return setAviso(esJunto ? 'Escribe el total que pagó (inicial + aparte).' : 'Escribe el monto de la inicial. Si no pagó inicial, toca "Sin inicial".');
+      if (esJunto && !(inicialUsd > 0)) return setAviso('Lo que pagó no alcanza para lo de aparte: escribe el monto completo del pago (inicial + aparte).');
       if (!referencia.trim()) return setAviso('Escribe la referencia de la inicial.');
     }
-    if (hayAparte) {
+    if (hayAparte && !esJunto) {
       if (!bancoApId) return setAviso('Elige el banco de lo que paga aparte.');
       if (!formaApId) return setAviso('Elige la forma de pago de lo que paga aparte.');
       if (!(montoApN > 0)) return setAviso('Escribe el monto de lo que paga aparte.');
@@ -167,7 +175,9 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
     onGuardar({
       sin_inicial: sinInicial,
       inicial: sinInicial ? null : { banco_id: bancoId!, forma_pago_id: formaId!, monto: r2(montoN), referencia: referencia.trim(), fecha_transaccion: fechaTx },
-      aparte: hayAparte ? { banco_id: bancoApId!, forma_pago_id: formaApId!, monto: r2(montoApN), referencia: referenciaAp.trim(), fecha_transaccion: fechaTx, ajuste_ids: marcados } : null,
+      aparte: !hayAparte ? null
+        : esJunto ? { junto: true, ajuste_ids: marcados }
+        : { banco_id: bancoApId!, forma_pago_id: formaApId!, monto: r2(montoApN), referencia: referenciaAp.trim(), fecha_transaccion: fechaTx, ajuste_ids: marcados },
       cuotas,
       orden: orden.trim(),
     });
@@ -220,7 +230,16 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
               );
             })}
           </div>
-          {hayAparte ? (<>
+          {hayAparte && !sinInicial && (
+            <label className={`mt-3 flex min-h-11 cursor-pointer items-start gap-3 rounded-[11px] border px-3 py-2.5 text-sm transition ${junto ? 'border-[#a8874a] bg-[#fbf6ec]' : 'border-input bg-background'}`}>
+              <input type="checkbox" className="mt-0.5 h-5 w-5 flex-none accent-[#2b2622]" checked={junto} onChange={() => { setJunto((j) => !j); setAviso(null); }} disabled={loading} />
+              <span><b>Lo pagó junto con la inicial (un solo pago)</b>
+                <small className="block text-[12px] text-muted-foreground">Misma transferencia y misma referencia: escribe abajo, en "Total que pagó", el monto completo del pago.</small></span>
+            </label>
+          )}
+          {hayAparte && esJunto ? (
+            <p className="mt-2.5 text-[13px] text-muted-foreground">Aparte → <b className="text-foreground">{usd(aparteUsd)}</b>{tasa > 0 ? ` (${bs(aparteUsd * tasa)})` : ''}, con el banco, la forma y la referencia de la inicial.</p>
+          ) : hayAparte ? (<>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className={etiqueta}>Banco</label>
@@ -285,7 +304,7 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
           </div>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)]">
             <div>
-              <label className={etiqueta}>Monto de la inicial ({enBs ? 'Bs' : banco?.moneda || '$'})</label>
+              <label className={etiqueta}>{esJunto ? 'Total que pagó' : 'Monto de la inicial'} ({enBs ? 'Bs' : banco?.moneda || '$'})</label>
               <input className={campo} inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value)} disabled={loading} placeholder="0,00" />
             </div>
             <div>
@@ -298,7 +317,9 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
             </div>
           </div>
           <p className="mt-2.5 text-[13px] text-muted-foreground">
-            Inicial → equivale a <b className="text-foreground">{usd(inicialUsd)}</b>{enBs ? ' con la tasa del pedido' : ''}.
+            {esJunto && montoN > 0
+              ? <>Pagó <b className="text-foreground">{usd(pagadoUsd)}</b> = aparte <b className="text-foreground">{usd(aparteUsd)}</b> ({enBs ? bs(aparteEnBancoInicial) : usd(aparteEnBancoInicial)}) + inicial <b className="text-foreground">{usd(inicialUsd)}</b>{enBs ? ' con la tasa del pedido' : ''}.</>
+              : <>Inicial → equivale a <b className="text-foreground">{usd(inicialUsd)}</b>{enBs ? ' con la tasa del pedido' : ''}.</>}
             {enBs && !(tasa > 0) && <span className="text-red-700"> El pedido no tiene tasa.</span>}
           </p>
           </>)}
@@ -344,7 +365,7 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
           )}
           {hayAparte && (
             <div className="flex justify-between border-t border-border pt-2.5 text-sm">
-              <span>Paga aparte<small className="block text-[11.5px] text-muted-foreground">{listaRecargos.filter((r) => marcados.includes(r.id)).map((r) => r.motivo).join(' · ')}{bancoAp ? ` · ${bancoAp.nombre}` : ''}</small></span>
+              <span>Paga aparte<small className="block text-[11.5px] text-muted-foreground">{listaRecargos.filter((r) => marcados.includes(r.id)).map((r) => r.motivo).join(' · ')}{esJunto ? ' · junto con la inicial' : bancoAp ? ` · ${bancoAp.nombre}` : ''}</small></span>
               <b className="tabular-nums">{usd(aparteUsd)}</b>
             </div>
           )}
@@ -360,7 +381,7 @@ export default function CasheaPago({ pedidoId, pedido, bancos, formasGlobales, p
             <span>Falta pagar</span><b className="tabular-nums text-green-700">$0,00</b>
           </div>
           <div className="mt-1 hidden lg:block">{boton}</div>
-          <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">{(() => { const n = (sinInicial ? 1 : 2) + (hayAparte ? 1 : 0); return n === 1 ? 'Queda un pago (el de Cashea)' : n === 2 ? 'Quedan dos pagos' : 'Quedan tres pagos'; })()} en el pedido y el pedido pasa a Producción.</p>
+          <p className="hidden text-center text-[11.5px] text-muted-foreground lg:block">{(() => { const n = (sinInicial ? 1 : 2) + (hayAparte ? 1 : 0); return n === 1 ? 'Queda un pago (el de Cashea)' : n === 2 ? 'Quedan dos pagos' : esJunto ? 'Quedan tres pagos (dos unidos: el mismo pago del cliente)' : 'Quedan tres pagos'; })()} en el pedido y el pedido pasa a Producción.</p>
         </aside>
       </div>
 
