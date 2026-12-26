@@ -7,7 +7,7 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 [&>div]:min-w-0">
           <div>
             <h3 className="font-bell-mt text-2xl font-normal mb-4">Mirra Perfumeria</h3>
-            <p className="text-mirra-suave">Tu destino para encontrar las mejores fragancias de las marcas más exclusivas del mundo.</p>
+            <p className="text-mirra-suave">Fragancias propias, inspiradas en aromas conocidos. No vendemos productos originales de otras marcas ni tenemos relación con ellas.</p>
           </div>
           <div>
             <h4 className="font-bell-mt text-lg font-normal mb-4">Enlaces Rápidos</h4>

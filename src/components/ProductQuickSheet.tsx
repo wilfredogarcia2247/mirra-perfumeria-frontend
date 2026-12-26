@@ -258,7 +258,7 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
 
               {(ficha?.casa || ficha?.anio) && (
                 <p className="mt-4 rounded-xl border border-mirra-linea bg-mirra-fondo px-3 py-2 text-xs text-[#57534e]">
-                  <span className="mr-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-mirra-oro-osc">Casa</span>
+                  <span className="mr-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-mirra-oro-osc">Inspiración</span>
                   {[ficha?.casa, ficha?.anio].filter(Boolean).join(' · ')}
                 </p>
               )}
@@ -273,6 +273,13 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
 
               {product.quedan_pocos && !product.agotado && (
                 <p className="mt-3 text-xs font-semibold text-[#8a5a2b]"><span className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[#c98a4a] align-middle" />Quedan pocos de este perfume</p>
+              )}
+
+              {/* El mismo aviso va en la página escrita para Google (servidor-tienda.mjs) */}
+              {(ficha?.inspirado_en || ficha?.casa) && (
+                <p data-aviso-originales className="mt-4 text-[11.5px] leading-relaxed text-mirra-suave lg:text-xs">
+                  Fragancia propia de Mirra. No es un producto original de la marca mencionada ni tenemos relación con ella.
+                </p>
               )}
 
               {sugeridos.length > 0 && onAbrir && (

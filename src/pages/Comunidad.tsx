@@ -79,7 +79,7 @@ const PREGUNTAS: { p: string; r: React.ReactNode }[] = [
   },
   {
     p: '¿Los perfumes son originales?',
-    r: 'Creamos nuestras fragancias inspiradas en tus aromas favoritos, con una base de aceite de alta concentración.',
+    r: 'No. Son fragancias propias de Mirra, inspiradas en aromas conocidos, con una base de aceite de alta concentración. No vendemos productos originales de otras marcas ni tenemos relación con ellas.',
   },
   {
     p: '¿Cuánto dura el perfume?',
