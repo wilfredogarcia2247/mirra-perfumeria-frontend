@@ -209,7 +209,8 @@ export function useCart() {
       const cambioPrecio = viejo.precio_snapshot != null && Number(viejo.precio_snapshot) !== presentacion.precio;
       const agotadoAhora = Boolean(actual.agotado) || presentacion.agotada;
       const seAgoto = agotadoAhora && !viejo.agotado;
-      const esenciaCambio = viejo.esencia_disponible_g !== actual.esencia_disponible_g || viejo?.tamano?.esencia_g !== presentacion.tamano?.esencia_g;
+      const esenciaCambio = viejo.esencia_disponible_g !== actual.esencia_disponible_g || viejo?.tamano?.esencia_g !== presentacion.tamano?.esencia_g
+        || JSON.stringify(viejo.sube_tamano) !== JSON.stringify(actual.sube_tamano); // regalo de la campaña (se prende y se apaga)
       if (!cambioPrecio && Boolean(viejo.agotado) === agotadoAhora && viejo.precio_snapshot != null && !esenciaCambio) return it;
       if (cambioPrecio) cambios.precios.push(nombre);
       if (seAgoto) cambios.agotados.push(nombre);

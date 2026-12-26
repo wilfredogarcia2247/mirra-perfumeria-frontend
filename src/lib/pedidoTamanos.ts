@@ -8,11 +8,17 @@ type Linea = {
   nombre_producto?: string | null;
   nombre?: string | null;
   cantidad?: number | string | null;
+  precio_venta?: number | string | null;
 };
 
 /** Tamaño en ml de una línea del pedido (se lee del nombre de la presentación). */
 export function mlDeLinea(it: Linea): number | null {
   return mlDe(it.formula_nombre) ?? mlDe(it.producto_nombre ?? it.nombre_producto ?? it.nombre);
+}
+
+/** Roll-on de regalo de la campaña "Sube de tamaño": 7 ml a precio 0 (misma regla que el servidor). */
+export function esRegalo(it: Linea): boolean {
+  return it.precio_venta != null && it.precio_venta !== '' && Number(it.precio_venta) === 0 && mlDeLinea(it) === 7;
 }
 
 /** Copia ordenada de menor a mayor tamaño; las líneas sin tamaño van al final. */

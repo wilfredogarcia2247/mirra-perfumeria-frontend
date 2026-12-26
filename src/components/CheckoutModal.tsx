@@ -9,6 +9,7 @@ import { enlaceWhatsappPedido } from '@/lib/pedidoWhatsapp';
 import { medirPedido } from '@/lib/analytics';
 import FotoProducto from '@/components/FotoProducto';
 import { mlDeNombre } from '@/lib/fichaTienda';
+import { regalosDelCarrito } from '@/lib/subeTamano';
 import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 
 type FulfillmentType = 'tienda' | 'envio_nacional' | 'delivery';
@@ -915,6 +916,7 @@ export default function CheckoutModal({
     }
   };
 
+  const regalos = regalosDelCarrito(items); // roll-on de la campaña "Sube de tamaño"
   const getItemPrice = (item: CartItem) => {
     const product = item.product as any;
     return Number(product?.precio_snapshot ?? product?.price ?? product?.precio_venta ?? 0);
@@ -1241,6 +1243,7 @@ export default function CheckoutModal({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium text-mirra-tinta">{item.product.name}</p>
                         <p className="mt-0.5 text-xs text-mirra-suave">{displayPrice(unitPrice)} c/u</p>
+                        {regalos.has(item.key) && <p className="mt-0.5 text-xs font-semibold text-mirra-oro-osc">+ {regalos.get(item.key)} roll-on de 7 ml de regalo</p>}
                         <div className="mt-2 flex items-center gap-2">
                           <button
                             type="button"
