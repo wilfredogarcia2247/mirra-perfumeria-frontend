@@ -256,11 +256,9 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
                 </div>
               )}
 
-              {(ficha?.casa || ficha?.anio) && (
-                <p className="mt-4 rounded-xl border border-mirra-linea bg-mirra-fondo px-3 py-2 text-xs text-[#57534e]">
-                  <span className="mr-1.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-mirra-oro-osc">Inspiración</span>
-                  {[ficha?.casa, ficha?.anio].filter(Boolean).join(' · ')}
-                </p>
+              {/* Solo el año (decisión del dueño): la marca ya sale en "Inspirado en" */}
+              {ficha?.anio && (
+                <p className="mt-4 w-fit rounded-xl border border-mirra-linea bg-mirra-fondo px-3 py-2 text-xs text-[#57534e]">{ficha.anio}</p>
               )}
 
               {notas.length > 0 && (
