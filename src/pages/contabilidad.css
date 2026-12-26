@@ -200,6 +200,8 @@
 .contab .equiv{margin-top:6px;font-size:12.5px;color:var(--suave)}
 .contab .equiv b{color:var(--tinta)}
 .contab .equiv input{width:110px;height:30px;display:inline-block;margin:0 4px;padding:0 8px;font-size:12.5px;border:1px solid #d9cebe;border-radius:8px}
+.contab .usdt{margin-top:10px}
+.contab .usdt .check{display:flex;margin-top:10px;font-size:13px;font-weight:400}
 .contab .subir{border:1.5px dashed #cfc4b4;border-radius:12px;padding:18px;text-align:center;background:var(--blanco);cursor:pointer}
 .contab .subir:hover{border-color:var(--dorado)}
 .contab .subir b{display:block;font-size:13px;margin-top:6px}
