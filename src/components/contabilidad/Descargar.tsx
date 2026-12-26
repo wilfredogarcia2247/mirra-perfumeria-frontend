@@ -134,13 +134,14 @@ export async function armarExcel(r: ResumenContable) {
   const colsGasto = (extra: Col[]): Col[] => [
     { header: 'Fecha', key: 'fecha', width: 12, fmt: FECHA }, ...extra,
     { header: 'Monto', key: 'monto', width: 14, fmt: NUM }, { header: 'Moneda', key: 'moneda', width: 8 },
-    { header: 'Tasa BCV', key: 'tasa', width: 11, fmt: '#,##0.0000' }, { header: 'En $', key: 'usd', width: 12, fmt: DOLAR },
+    { header: 'Tasa BCV', key: 'tasa', width: 11, fmt: '#,##0.0000' }, { header: 'Compra USDT (Bs)', key: 'compra', width: 17, fmt: '#,##0.00' },
+    { header: 'En $', key: 'usd', width: 12, fmt: DOLAR },
     { header: 'Salió de', key: 'cuenta', width: 14 }, { header: 'Registró', key: 'quien', width: 14 },
     { header: 'Nota', key: 'nota', width: 30 }, { header: 'Factura', key: 'foto', width: 10 },
   ];
   const filaGasto = (g: GastoContable, extra: Record<string, unknown>) => ({
     fecha: fechaXls(g.fecha), ...extra, monto: g.monto, moneda: MONEDA[g.moneda] || g.moneda,
-    tasa: g.moneda === 'BS' ? g.tasa : null, usd: g.monto_usd, cuenta: cuenta(g.cuenta),
+    tasa: g.moneda === 'USD' ? null : g.tasa, compra: g.tasa_compra ?? null, usd: g.monto_usd, cuenta: cuenta(g.cuenta),
     quien: g.creado_por_nombre || '', nota: g.nota || '', foto: g.foto_url || '',
   });
 
@@ -149,7 +150,7 @@ export async function armarExcel(r: ResumenContable) {
     { header: 'Gasto', key: 'des', width: 26 }, { header: 'Tipo', key: 'grupo', width: 18 }, { header: 'Estado', key: 'estado', width: 11 },
   ]), mensuales.map((g) => ({
     ...filaGasto(g, { des: g.descripcion, grupo: g.categoria === 'prestamo' ? 'Préstamo' : g.grupo || 'Otros', estado: g.estado === 'pagado' ? 'Pagado' : 'Pendiente' }),
-    ...(g.estado === 'pagado' ? {} : { monto: null, usd: null, tasa: null, cuenta: '' }),
+    ...(g.estado === 'pagado' ? {} : { monto: null, usd: null, tasa: null, compra: null, cuenta: '' }),
   })), 'usd');
 
   const filasS = r.sueldos?.filas || [];
@@ -157,6 +158,7 @@ export async function armarExcel(r: ResumenContable) {
     { header: 'Semana trabajada', key: 'semana', width: 18 }, { header: 'Empleado', key: 'emp', width: 18 },
     { header: 'Estado', key: 'estado', width: 11 }, { header: 'Día de pago', key: 'fecha', width: 12, fmt: FECHA },
     { header: 'En $', key: 'usd', width: 12, fmt: DOLAR }, { header: 'Bs', key: 'bs', width: 14, fmt: NUM },
+    { header: 'USDT', key: 'usdt', width: 11, fmt: NUM }, { header: 'Compra USDT (Bs)', key: 'compra', width: 17, fmt: '#,##0.00' },
     { header: 'Tasa BCV', key: 'tasa', width: 11, fmt: '#,##0.0000' }, { header: 'Salió de', key: 'cuenta', width: 14 },
     { header: 'Nota', key: 'nota', width: 30 }, { header: 'Recibo', key: 'foto', width: 10 },
   ], filasS.map((f) => {
@@ -164,6 +166,7 @@ export async function armarExcel(r: ResumenContable) {
     return {
       semana: etiquetaSemana(f.semana_inicio), emp: f.empleado, estado: pagado ? 'Pagado' : 'Pendiente',
       fecha: pagado ? fechaXls(f.fecha_pago) : null, usd: pagado ? f.monto_usd : null, bs: pagado ? f.monto_bs ?? null : null,
+      usdt: pagado ? f.monto_usdt ?? null : null, compra: pagado ? f.tasa_compra ?? null : null,
       tasa: pagado ? f.tasa ?? null : null, cuenta: pagado ? cuenta(f.cuenta) : '', nota: f.nota || '', foto: f.foto_url || '',
     };
   }), 'usd');
@@ -223,6 +226,9 @@ async function descargarExcel(r: ResumenContable) {
 // ---------------------------------------------------------------------------
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x] as string));
 
+/** " a Bs 1.100" si los USDT se compraron */
+const compraTxt = (g: GastoContable) => (g.tasa_compra ? ` a ${bs(g.tasa_compra)}` : '');
+
 export function htmlResumen(r: ResumenContable): string {
   const c = r.cifras;
   const ind = r.indicadores;
@@ -261,7 +267,7 @@ export function htmlResumen(r: ResumenContable): string {
     return `<tr><td>${esc(g.descripcion)}${tipo !== g.descripcion ? `<small>${esc(tipo)}</small>` : ''}</td>
     <td>${g.estado === 'pagado' ? `Pagado ${esc(diaCorto(g.fecha))}` : '<b class="p">Pendiente</b>'}</td>
     <td class="cta">${g.estado === 'pagado' ? esc(nombreCuenta(r.cuentas, g.cuenta)) : ''}</td>
-    <td class="n">${g.estado === 'pagado' ? `${usd2(g.monto_usd)}${g.moneda !== 'USD' ? `<small>${esc(enSuMoneda(g.monto, g.moneda))}</small>` : ''}` : `<span class="g">${usd2(g.monto_usd)}</span>`}</td></tr>`;
+    <td class="n">${g.estado === 'pagado' ? `${usd2(g.monto_usd)}${g.moneda !== 'USD' ? `<small>${esc(enSuMoneda(g.monto, g.moneda) + compraTxt(g))}</small>` : ''}` : `<span class="g">${usd2(g.monto_usd)}</span>`}</td></tr>`;
   }).join('');
 
   const filasS = r.sueldos?.filas || [];
@@ -275,7 +281,7 @@ export function htmlResumen(r: ResumenContable): string {
     return l.length ? fila(`${esc(cat.nombre)} <small>(${l.length})</small>`, usd2(l.reduce((s, g) => s + g.monto_usd, 0))) : '';
   }).join('');
   const otros = [...r.compras.map((g) => ['Mercancía', g] as const), ...(r.otros || []).map((g) => ['Otro gasto', g] as const)]
-    .map(([t, g]) => `<tr><td>${esc(g.descripcion || t)}<small>${t} · ${esc(diaCorto(g.fecha))}</small></td><td class="n">${usd2(g.monto_usd)}</td></tr>`).join('');
+    .map(([t, g]) => `<tr><td>${esc(g.descripcion || t)}<small>${t} · ${esc(diaCorto(g.fecha))}${g.moneda === 'USDT' ? ` · ${esc(enSuMoneda(g.monto, g.moneda) + compraTxt(g))}` : ''}</small></td><td class="n">${usd2(g.monto_usd)}</td></tr>`).join('');
 
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(nombreArchivo(r, 'pdf').replace(/\.pdf$/, ''))}</title>
@@ -309,7 +315,7 @@ tr{break-inside:avoid}
 <div class="no"><button class="b" onclick="print()">Guardar como PDF o imprimir</button><button onclick="close()">Cerrar</button></div>
 <span class="ceja">Mirra Perfumería · Contabilidad</span>
 <h1>${esc(mes)}</h1>
-<p class="sub">${r.cerrado ? 'Mes cerrado' : 'Mes abierto: las cifras pueden cambiar'} · sacado el ${esc(fechaTxt(r.hoy))} · todo en $ (Bs a tasa BCV)</p>
+<p class="sub">${r.cerrado ? 'Mes cerrado' : 'Mes abierto: las cifras pueden cambiar'} · sacado el ${esc(fechaTxt(r.hoy))} · todo en $ (Bs a tasa BCV; USDT según a cuánto se compraron)</p>
 <section class="junta"><h2>¿Cómo se llegó a lo que te quedó?</h2><table>${pasos}</table></section>
 <div class="dos">
 <section class="junta"><h2>Indicadores</h2><table>${indic}</table></section>

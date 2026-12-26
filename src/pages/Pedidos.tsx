@@ -56,7 +56,7 @@ import { Badge } from '@/components/ui/badge';
 import { format } from 'date-fns';
 import { toast } from "sonner";
 import ResumenTamanos from '@/components/ResumenTamanos';
-import { ordenarPorTamano } from '@/lib/pedidoTamanos';
+import { ordenarPorTamano, esRegalo } from '@/lib/pedidoTamanos';
 import { MOTIVOS_RECARGO, opcionRecargo } from '@/lib/recargoPedido';
 
 type AjusteDraft = {
@@ -1153,7 +1153,7 @@ export default function Pedidos() {
       ).trim();
       const quantity = Number(product.cantidad);
       // Cantidad siempre y en negrita, igual que el tamaño (pedido del dueño 2026-12-21)
-      return `• ${nombreConMlNegrita(name)}${Number.isFinite(quantity) && quantity > 0 ? ` *× ${quantity}*` : ''}`;
+      return `• ${nombreConMlNegrita(name)}${Number.isFinite(quantity) && quantity > 0 ? ` *× ${quantity}*` : ''}${esRegalo(product) ? ' *(regalo)*' : ''}`;
     });
     const exchangeRate = fmtTasa(selectedPedido);
     // Montos en $ y, si el pedido tiene tasa, también en Bs: "$29,10 (Bs 247,35)"
@@ -2974,6 +2974,9 @@ export default function Pedidos() {
                                     <span className="tabular-nums"><span className={ROJO_FUERTE}>{it.cantidad}</span> × {fmtDinero(it.precio_venta)}</span>
                                     {!enPago && <span className={`inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium ${it.produccion_creada ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>{it.produccion_creada ? 'Creada' : 'Pendiente'}</span>}
                                   </div>
+                                  {esRegalo(it) && (
+                                    <span className="mr-1 mt-0.5 inline-block rounded-full border border-[#b08a57]/50 bg-[#fbf5ea] px-2 py-0.5 text-[10.5px] font-semibold text-[#7a5c33]">Regalo · con el de 100 ml</span>
+                                  )}
                                   {(it.set_etiqueta === 'mujer' || it.set_etiqueta === 'hombre') && (
                                     // Vino del Set toda ocasión de la tienda
                                     <span className="mt-0.5 inline-block rounded-full border border-[#b08a57]/50 px-2 py-0.5 text-[10.5px] font-semibold text-[#7a5c33]">{NOMBRE_SET[it.set_etiqueta as EtiquetaSet]}</span>

@@ -11,6 +11,8 @@ export interface Product {
   quedan_pocos?: boolean;
   // Gramos que quedan de la esencia del perfume (para no sumar más frascos de los que se pueden preparar)
   esencia_disponible_g?: number | null;
+  // Campaña "Sube de tamaño" (solo llega mientras está activa): roll-on de 7 ml de regalo con el de 100 ml
+  sube_tamano?: { regalo: { esencia_g: number; frascos: number } | null };
   brand?: string;
   category?: string;
   // Todas las categorías del perfume (Hombre y Mujer a la vez = unisex)

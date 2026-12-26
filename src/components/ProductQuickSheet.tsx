@@ -11,6 +11,9 @@ import { compartirPerfume } from '@/lib/compartir';
 import BotonFavorito from '@/components/BotonFavorito';
 import { fichaDe, franja, fraseEstilo, idealPara, intensidad, mlDeNombre, nombreTienda, paraTexto, parecidos, textoHuele } from '@/lib/fichaTienda';
 import FotoProducto from '@/components/FotoProducto';
+import AvisoSubeTamano from '@/components/AvisoSubeTamano';
+import { avisoTamano } from '@/lib/subeTamano';
+import useCart from '@/hooks/use-cart';
 
 const FALLBACK_IMAGES = ['/asset/muestra1.jpeg', '/asset/muestra2.jpeg', '/asset/muestra3.jpeg', '/asset/muestra4.jpeg'];
 const DURACION = 350;
@@ -45,6 +48,8 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
     return libres.length ? libres[Math.floor(Math.random() * libres.length)] : 0;
   });
   const actual = presentaciones[elegida];
+  const { items: carrito } = useCart();
+  const avisoCampana = avisoTamano(product, presentaciones, elegida, carrito);
   const ficha = fichaDe(product);
   const [abierta, setAbierta] = useState(false);
   const [fotoLista, setFotoLista] = useState(!origen);
@@ -194,7 +199,7 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
           <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
             {!esPC && (
               <div className="relative">
-                <Galeria fotos={fotos} product={product} ml={mlDeNombre(actual?.tamano?.nombre)} nombre={product.name} heroRef={heroRef} imgRef={heroImgRef} fotoLista={fotoLista} agotado={product.agotado} productId={product.id} />
+                <Galeria fotos={fotos} product={product} ml={mlDeNombre(actual?.tamano?.nombre)} nombre={product.name} baja={Boolean(product.sube_tamano) && !product.agotado} heroRef={heroRef} imgRef={heroImgRef} fotoLista={fotoLista} agotado={product.agotado} productId={product.id} />
                 <span className="absolute left-1/2 top-2 z-10 h-[5px] w-11 -translate-x-1/2 rounded-full bg-white/85 shadow sm:hidden" />
               </div>
             )}
@@ -306,6 +311,7 @@ export default function ProductQuickSheet({ product, tasa, origen, onClose, onAd
             ) : (
               <p className="mb-3 text-center text-sm text-mirra-suave">Este producto no tiene presentaciones disponibles.</p>
             )}
+            {avisoCampana && <AvisoSubeTamano aviso={avisoCampana} product={product} tasa={tasa} onCambiar={setElegida} />}
             {!product.agotado && (
               <button
                 type="button"
@@ -402,8 +408,9 @@ function FilaNotas({ titulo, notas }: { titulo: string; notas: string[] }) {
 // - PC: miniaturas a la izquierda; sobre la foto el cursor es un círculo gris con flecha
 //   (mitad izquierda ←, derecha →); también flechas del teclado y clic en las etiquetas.
 // Con una sola foto se ve solo la foto.
-function Galeria({ fotos, product, ml, nombre, pc = false, heroRef, imgRef, fotoLista, agotado, productId }: {
+function Galeria({ fotos, product, ml, nombre, pc = false, baja = false, heroRef, imgRef, fotoLista, agotado, productId }: {
   fotos: Foto[]; product: Product; ml: number | null; nombre: string; pc?: boolean;
+  baja?: boolean; // campaña activa: foto más baja en teléfono, para que el nombre se vea con el aviso abajo
   heroRef: React.RefObject<HTMLDivElement>; imgRef: React.RefObject<HTMLImageElement>;
   fotoLista: boolean; agotado?: boolean; productId: Product['id'];
 }) {
@@ -465,7 +472,7 @@ function Galeria({ fotos, product, ml, nombre, pc = false, heroRef, imgRef, foto
 
   if (!pc) {
     return (
-      <div ref={heroRef} className="relative aspect-square min-h-[200px] w-full overflow-hidden bg-mirra-crema">
+      <div ref={heroRef} className={`relative ${baja ? 'aspect-[375/290] sm:aspect-square' : 'aspect-square'} min-h-[200px] w-full overflow-hidden bg-mirra-crema`}>
         <div
           ref={deslizaRef}
           data-desliza={varias ? '' : undefined}

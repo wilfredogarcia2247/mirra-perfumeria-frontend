@@ -11,6 +11,7 @@ import { getCatalogoTienda, getCachedTasaActiva, createPedidoVentaPublic, lookup
 import { calcularDescuentoMayor, elegirDescuento, mlDe } from '@/lib/descuentoMayor';
 import { faltanSieteMl, avisoSieteMl } from '@/lib/minimoSieteMl';
 import { BarraDescuentoMayor, SugerenciasDescuentoMayor } from '@/components/CarritoMayor';
+import { regalosDelCarrito } from '@/lib/subeTamano';
 import useCart, { CartItem, avisoSinEsencia } from '@/hooks/use-cart';
 import { Product } from '@/lib/types';
 import { getImageUrl } from '@/lib/utils';
@@ -1072,6 +1073,7 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
                   {(() => {
                     const { sets, sueltos } = agruparPorSet(cartItems, (it) => it.product.set_etiqueta, (it) => it.product.set_total);
                     const precioLinea = (it: CartItem) => Number(it.product.precio_snapshot ?? it.product.price ?? it.product.precio_venta ?? 0) * (it.qty || 1);
+                    const regalos = regalosDelCarrito(cartItems);
                     const fila = (it: CartItem, momento?: { num: string; texto: string }) => {
                       const base = Number((it.product as any).precio_snapshot ?? it.product.price ?? it.product.precio_venta ?? 0);
                       const useConv = tasaPublic && typeof tasaPublic.monto === 'number' && tasaPublic.monto > 0;
@@ -1084,7 +1086,8 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
                       const displayTamano = nombreTamano ? presentationLabel(String(nombreTamano)) : null;
 
                       return (
-                        <div key={it.key} className="group relative flex gap-4 bg-white p-3 rounded-xl border border-mirra-linea shadow-sm hover:shadow-md transition-shadow">
+                        <div key={it.key} className="group relative bg-white p-3 rounded-xl border border-mirra-linea shadow-sm hover:shadow-md transition-shadow">
+                        <div className="flex gap-4">
                           {/* Product Image */}
                           <div className="relative w-20 h-20 bg-mirra-fondo rounded-lg overflow-hidden shrink-0 border border-mirra-linea">
                             <FotoProducto
@@ -1149,6 +1152,17 @@ export default function Hero({ coleccion }: { coleccion?: SlugColeccion } = {}) 
                               </div>
                             </div>
                           </div>
+                        </div>
+                        {/* Campaña "Sube de tamaño": el servidor lo agrega al pedido a precio 0 */}
+                        {regalos.has(it.key) && (
+                          <div data-regalo className="mt-3 flex items-center gap-3 border-t border-mirra-linea pt-2.5 text-xs">
+                            <span className="h-10 w-9 shrink-0 overflow-hidden rounded-md bg-mirra-fondo">
+                              <FotoProducto product={it.product} ml={7} alt="" className="h-full w-full object-cover" />
+                            </span>
+                            <span className="min-w-0 flex-1 text-mirra-tinta">Roll-on de 7 ml{regalos.get(it.key)! > 1 ? ` × ${regalos.get(it.key)}` : ''}<span className="block text-[11px] text-mirra-suave">La misma fragancia</span></span>
+                            <span className="font-semibold text-mirra-oro-osc">Regalo</span>
+                          </div>
+                        )}
                         </div>
                       );
                     };

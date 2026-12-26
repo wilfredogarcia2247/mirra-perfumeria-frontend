@@ -6,7 +6,7 @@ import {
   borrarGastoContable, borrarIngresoContable, crearGastoContable, crearIngresoContable, editarGastoContable, editarIngresoContable,
 } from '@/integrations/api';
 import { GastoContable, Moneda, ResumenContable, fechaParaMes, leerNumero, mensajeError, nombreMes, numeroTexto } from './formato';
-import { CampoCuenta, CampoFoto, CampoMonto, Lado } from './partes';
+import { CampoCuenta, CampoFoto, CampoMonto, Lado, useCompraUsdt } from './partes';
 
 // La tienda puede anotar gastos de hasta una semana atrás (el servidor revisa lo mismo)
 const DIAS_ATRAS_TIENDA = 7;
@@ -62,6 +62,7 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
   const [moneda, setMoneda] = useState<Moneda>('BS');
   const [monto, setMonto] = useState('');
   const [tasa, setTasa] = useState('');
+  const usdt = useCompraUsdt();
   const [pesos, setPesos] = useState('');
   const [fecha, setFecha] = useState('');
   const [cuenta, setCuenta] = useState('');
@@ -83,6 +84,7 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
     setFotoKey(g?.foto_key || null);
     setFotoUrl(g?.foto_url || null);
     setTasa(numeroTexto(g?.tasa || r.tasa, 4));
+    usdt.llenar(g?.moneda === 'USDT' ? g : null, r.tasa_usdt);
     setFecha(g?.fecha || i?.fecha || (admin ? fechaParaMes(r.mes, r.hoy) : r.hoy));
     setCuenta((g?.cuenta ?? i?.cuenta) || '');
     if (i) {
@@ -120,6 +122,7 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
         .filter(Boolean).join(' · ');
       const base: Record<string, unknown> = { monto: m, moneda, cuenta, nota: notaFinal };
       if (admin && moneda === 'BS' && t > 0) base.tasa = t;
+      if (moneda === 'USDT' && !esIngreso) Object.assign(base, usdt.datos(t, admin));
       if (!fecha) throw new Error('Elige la fecha');
       base.fecha = fecha;
       if (esIngreso) {
@@ -208,7 +211,8 @@ export default function FormRegistro({ r, pedido, onCerrar, onCambio }: {
             placeholder={esIngreso ? 'Ej.: Venta de un mueble' : clase === 'compra' ? 'Ej.: Pedido de esencias al proveedor' : clase === 'otro' ? 'Ej.: Reparación del aire acondicionado' : categoria === 'delivery' ? 'Ej.: Pedidos 4401 y 4403' : 'Ej.: Traslado a la oficina de MRW o Zoom'} /></div>
       )}
 
-      <CampoMonto moneda={moneda} setMoneda={setMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa={admin} />
+      <CampoMonto moneda={moneda} setMoneda={setMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa={admin}
+        usdt={esIngreso ? undefined : usdt} />
       {moneda === 'USDT' && !esIngreso && !editando && (
         <div className="equiv" style={{ marginTop: -8 }}>En pesos <span className="muted">(opcional)</span>{' '}
           <input inputMode="decimal" value={pesos} onChange={(e) => setPesos(e.target.value)} placeholder="0" /></div>

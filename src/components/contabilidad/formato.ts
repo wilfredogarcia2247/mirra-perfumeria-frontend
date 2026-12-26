@@ -14,7 +14,10 @@ export interface GastoContable {
   estado: 'pagado' | 'pendiente';
   monto: number;
   moneda: Moneda;
+  /** Tasa BCV usada (Bs, y USDT comprados) */
   tasa: number | null;
+  /** Solo USDT: a cuántos Bs se compró cada uno (null = no se compraron: 1 USDT = $1) */
+  tasa_compra?: number | null;
   monto_usd: number;
   cuenta: string | null;
   guia: string | null;
@@ -45,6 +48,8 @@ export interface FilaSueldo {
   monto_usd: number;
   tasa?: number | null;
   monto_bs?: number | null;
+  monto_usdt?: number | null;
+  tasa_compra?: number | null;
   cuenta?: string | null;
   fecha_pago?: string | null;
   foto_key?: string | null;
@@ -58,6 +63,8 @@ export interface ResumenContable {
   vista: 'admin' | 'tienda';
   mes: string;
   tasa: number;
+  /** Última tasa a la que se compraron USDT (Bs por USDT) */
+  tasa_usdt?: number | null;
   hoy: string;
   cerrado: boolean;
   cuentas: Cuenta[];
@@ -226,8 +233,9 @@ export function semanasParaFiltro(mes: string): { etiqueta: string; desde: strin
 }
 
 /** Monto en su moneda con su equivalencia en $ debajo. */
-export function montoConEquivalencia(g: { monto: number; moneda: Moneda; monto_usd: number; tasa?: number | null }): { arriba: string; abajo: string | null } {
+export function montoConEquivalencia(g: { monto: number; moneda: Moneda; monto_usd: number; tasa?: number | null; tasa_compra?: number | null }): { arriba: string; abajo: string | null } {
   if (g.moneda === 'BS') return { arriba: bs(g.monto), abajo: `≈ ${usd2(g.monto_usd)}${g.tasa ? ` · BCV ${numeroTexto(g.tasa, 4)}` : ''}` };
-  if (g.moneda === 'USDT') return { arriba: `${numeroTexto(g.monto)} USDT`, abajo: `= ${usd2(g.monto_usd)}` };
+  if (g.moneda === 'USDT') return { arriba: `${numeroTexto(g.monto)} USDT`, abajo: g.tasa_compra
+    ? `= ${usd2(g.monto_usd)} · comprado a Bs ${numeroTexto(g.tasa_compra)}` : `= ${usd2(g.monto_usd)} · 1 USDT = $1` };
   return { arriba: usd2(g.monto), abajo: null };
 }

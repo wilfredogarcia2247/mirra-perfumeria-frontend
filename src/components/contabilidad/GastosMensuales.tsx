@@ -6,7 +6,7 @@ import {
   GastoContable, Moneda, ResumenContable, bs, diaCorto, fechaParaMes, leerNumero, mensajeError, mesSiguiente,
   nombreCuenta, nombreMesSolo, numeroTexto, usd, usd2,
 } from './formato';
-import { BotonFoto, CampoCuenta, CampoFoto, CampoMonto, Ico, Lado } from './partes';
+import { BotonFoto, CampoCuenta, CampoFoto, CampoMonto, Ico, Lado, useCompraUsdt } from './partes';
 import { useSueldos } from './Sueldos';
 
 export const GRUPOS = ['Alquiler', 'Servicios', 'Redes y publicidad', 'Impuestos y tasas', 'Contador', 'Página web', 'Préstamo', 'Otros'];
@@ -42,6 +42,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
   const [moneda, setMoneda] = useState<Moneda>('BS');
   const [monto, setMonto] = useState('');
   const [tasa, setTasa] = useState('');
+  const usdt = useCompraUsdt();
   const [fecha, setFecha] = useState('');
   const [cuenta, setCuenta] = useState('');
   const [fotoKey, setFotoKey] = useState<string | null>(null);
@@ -65,6 +66,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
     setMoneda(g.moneda);
     setMonto(m === 'pagar' && esVar ? '' : numeroTexto(g.monto));
     setTasa(numeroTexto(g.estado === 'pagado' && g.tasa ? g.tasa : r.tasa, 4));
+    usdt.llenar(g.estado === 'pagado' && g.moneda === 'USDT' ? g : null, r.tasa_usdt);
     setFecha(g.estado === 'pagado' && g.fecha ? g.fecha : fechaParaMes(r.mes, r.hoy));
     setCuenta(g.cuenta || ''); setFotoKey(g.foto_key); setFotoUrl(g.foto_url || null); setNota(g.nota || '');
     setAplicarLista(false); setAbierto(true);
@@ -91,7 +93,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
         const datos: Record<string, unknown> = sinMonto ? { moneda, cuenta, nota } : { monto: montoN, moneda, cuenta, nota };
         if (moneda === 'BS' && tasaN > 0) datos.tasa = tasaN;
         if (modo === 'pagar' || fila.estado === 'pagado') {
-          Object.assign(datos, { estado: 'pagado', fecha, foto_key: fotoKey });
+          Object.assign(datos, { estado: 'pagado', fecha, foto_key: fotoKey }, moneda === 'USDT' ? usdt.datos(tasaN) : {});
         }
         if (modo === 'pagar' && aplicarLista) datos.aplicar_a_lista = true;
         if (modo === 'editar') datos.descripcion = nombreG.trim() || fila.descripcion;
@@ -154,7 +156,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
   };
   const pagadoCelda = (g: GastoContable) => {
     if (g.estado !== 'pagado') return <span className="muted">—</span>;
-    return <span className="mon">{usd2(g.monto_usd)}{g.moneda === 'BS' ? <small>{bs(g.monto)}</small> : g.moneda === 'USDT' ? <small>{numeroTexto(g.monto)} USDT</small> : null}</span>;
+    return <span className="mon">{usd2(g.monto_usd)}{g.moneda === 'BS' ? <small>{bs(g.monto)}</small> : g.moneda === 'USDT' ? <small>{numeroTexto(g.monto)} USDT{g.tasa_compra ? ` a Bs ${numeroTexto(g.tasa_compra)}` : ''}</small> : null}</span>;
   };
   const previstoCelda = (g: GastoContable) => {
     if (g.categoria === 'variable') {
@@ -216,7 +218,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
         </tbody>
       </table>
       <div className="pie">
-        <span>Lo pagado en Bs se pasa a dólares con la <b>tasa BCV</b> del día del pago. 1 USDT = $1.</span>
+        <span>Lo pagado en Bs se pasa a dólares con la <b>tasa BCV</b> del día del pago; los USDT, según a cuánto se compraron.</span>
         {totalN > 0 && <span>Previsto <b>{usd(previstoTot)}</b> · Pagado <b>{usd(pagadoTot)}</b> · Falta <b>{usd(Math.max(0, previstoTot - pagadoTot))}</b>{prestamos.length ? ' · Préstamo aparte' : ''}</span>}
       </div>
 
@@ -242,6 +244,7 @@ export default function GastosMensuales({ r, onCambio, onVerFoto }: Props) {
           <>
             <CampoMonto moneda={moneda} setMoneda={setMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa
               etiqueta={modo === 'pagar' || fila.estado === 'pagado' ? 'Monto pagado' : `Monto de ${nombre}`}
+              usdt={modo === 'pagar' || fila.estado === 'pagado' ? usdt : undefined}
               placeholder={variable && modo === 'pagar' ? 'Monto real del mes' : undefined} />
             <div className="fila">
               {(modo === 'pagar' || fila.estado === 'pagado')

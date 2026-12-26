@@ -8,7 +8,7 @@ import {
   Empleado, FilaSueldo, Moneda, ResumenContable, bs, diaCorto, leerNumero, mensajeError, nombreCuenta,
   nombreMesSolo, numeroTexto, usd2,
 } from './formato';
-import { BotonFoto, CampoCuenta, CampoFoto, CampoMonto, Ico, Lado } from './partes';
+import { BotonFoto, CampoCuenta, CampoFoto, CampoMonto, Ico, Lado, useCompraUsdt } from './partes';
 
 // ---------- Fechas (AAAA-MM-DD, sin horas) ----------
 const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -68,6 +68,7 @@ export function useSueldos({ r, onCambio, onVerFoto }: Opciones) {
   const [moneda, setMoneda] = useState<Moneda>('BS');
   const [monto, setMonto] = useState('');
   const [tasa, setTasa] = useState('');
+  const usdt = useCompraUsdt();
   const [fecha, setFecha] = useState('');
   const [cuenta, setCuenta] = useState('');
   const [fotoKey, setFotoKey] = useState<string | null>(null);
@@ -79,14 +80,23 @@ export function useSueldos({ r, onCambio, onVerFoto }: Opciones) {
 
   const montoInicial = (usdN: number, mon: Moneda, t: number) => numeroTexto(mon === 'BS' ? dinero(usdN * t) : usdN);
 
+  // Al cambiar de moneda, el monto propuesto pasa a la nueva (si se escribió otro a mano, se respeta)
+  const cambiarMoneda = (m: Moneda) => {
+    const base = pago?.estado === 'pagado' ? pago.monto_usd : (empleadoDe(empleadoId)?.sueldo_semanal ?? 0);
+    const t = leerNumero(tasa) || r.tasa;
+    if (base > 0 && monto === montoInicial(base, moneda, t)) setMonto(montoInicial(base, m, t));
+    setMoneda(m);
+  };
+
   const abrirPago = (f: FilaSueldo) => {
     const emp = empleadoDe(f.empleado_id);
     const pagada = f.estado === 'pagado';
     const t = pagada && f.tasa ? f.tasa : r.tasa;
-    const mon: Moneda = pagada ? (f.monto_bs != null ? 'BS' : 'USD') : 'BS';
+    const mon: Moneda = pagada ? (f.monto_bs != null ? 'BS' : f.monto_usdt != null ? 'USDT' : 'USD') : 'BS';
+    usdt.llenar(mon === 'USDT' ? f : null, r.tasa_usdt);
     setPago(f); setEmpleadoId(f.empleado_id); setLunes(f.semana_inicio); setMesCuenta(f.mes || mesDeSemana(f.semana_inicio));
     setMoneda(mon); setTasa(numeroTexto(t, 4));
-    setMonto(pagada && f.monto_bs != null ? numeroTexto(f.monto_bs) : montoInicial(pagada ? f.monto_usd : (emp?.sueldo_semanal ?? f.monto_usd), mon, t));
+    setMonto(pagada && f.monto_bs != null ? numeroTexto(f.monto_bs) : pagada && f.monto_usdt != null ? numeroTexto(f.monto_usdt) : montoInicial(pagada ? f.monto_usd : (emp?.sueldo_semanal ?? f.monto_usd), mon, t));
     // Se paga el fin de semana: por defecto el sábado de esa semana, o hoy si aún no llega
     const sabado = sumarDias(f.semana_inicio, 5);
     setFecha(pagada && f.fecha_pago ? f.fecha_pago : (r.hoy < sabado ? r.hoy : sabado));
@@ -124,7 +134,7 @@ export function useSueldos({ r, onCambio, onVerFoto }: Opciones) {
       const choca = filas.find((f) => f.estado === 'pagado' && f.empleado_id === empleadoId && f.semana_inicio === lunes && f.id !== pago.id);
       if (choca) throw new Error(`Esa semana de ${choca.empleado} ya está pagada. Edita ese pago.`);
       const datosPago: Record<string, unknown> = {
-        empleado_id: empleadoId, semana_inicio: lunes, mes: mesCuenta, monto_usd: montoUsd,
+        empleado_id: empleadoId, semana_inicio: lunes, mes: mesCuenta, ...(moneda === 'USDT' ? { monto_usdt: montoUsd, ...usdt.datos(t) } : { monto_usd: montoUsd }),
         cuenta, fecha_pago: fecha, foto_key: fotoKey, nota: nota.trim() || null,
       };
       if (moneda === 'BS') datosPago.tasa = t;
@@ -246,7 +256,7 @@ export function useSueldos({ r, onCambio, onVerFoto }: Opciones) {
             <td />
             <td className="num">{usd2(f.monto_usd)}</td>
             <td className="num">{pagada
-              ? <span className="mon">{usd2(f.monto_usd)}{f.monto_bs != null && <small>{bs(f.monto_bs)}</small>}</span>
+              ? <span className="mon">{usd2(f.monto_usd)}{f.monto_bs != null && <small>{bs(f.monto_bs)}</small>}{f.monto_usdt != null && <small>{numeroTexto(f.monto_usdt)} USDT{f.tasa_compra ? ` a Bs ${numeroTexto(f.tasa_compra)}` : ''}</small>}</span>
               : <span className="muted">—</span>}</td>
             <td>{pagada ? nombreCuenta(r.cuentas, f.cuenta) : '—'}</td>
             <td>{pagada ? <span className="est ok">Pagado</span> : <span className="est pend">Pendiente</span>}</td>
@@ -294,8 +304,8 @@ export function useSueldos({ r, onCambio, onVerFoto }: Opciones) {
         ) : (
           <div className="cuentaMes" style={{ marginTop: -6, marginBottom: 12 }}>✓ Este pago cuenta en {nombreMesSolo(mesCuenta || r.mes)}.</div>
         )}
-        <CampoMonto moneda={moneda} setMoneda={setMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa
-          monedas={['BS', 'USD']} etiqueta="Monto pagado" />
+        <CampoMonto moneda={moneda} setMoneda={cambiarMoneda} monto={monto} setMonto={setMonto} tasa={tasa} setTasa={setTasa} puedeTasa
+          monedas={['BS', 'USD', 'USDT']} usdt={usdt} etiqueta="Monto pagado" />
         {empSel && <div className="equiv" style={{ marginTop: -8 }}>Sueldo semanal: <b>{usd2(empSel.sueldo_semanal)}</b> → se paga en Bs a tasa BCV</div>}
         <div className="fila">
           <div className="campo"><label>Día en que se pagó</label><input type="date" value={fecha} onChange={(e) => setFecha(e.target.value)} /></div>

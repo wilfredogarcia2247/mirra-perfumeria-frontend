@@ -47,13 +47,39 @@ export function Caja({ abierta, onCerrar, children }: { abierta: boolean; onCerr
 
 const ETIQUETA_MONEDA: Record<Moneda, string> = { USD: '$', BS: 'Bs', USDT: 'USDT' };
 
-/** Monto con su moneda. En Bs muestra la tasa BCV y cuánto es en $. */
-export function CampoMonto({ moneda, setMoneda, monto, setMonto, tasa, setTasa, puedeTasa, etiqueta = 'Monto', placeholder, monedas }: {
+/**
+ * A cuánto se compraron los USDT de un pago. "propios" = no se compraron (los pagó un cliente): 1 USDT = $1.
+ * Costo real en $ = USDT × tasa de compra ÷ tasa BCV (el servidor hace la misma cuenta).
+ */
+export function useCompraUsdt() {
+  const [compra, setCompra] = useState('');
+  const [propios, setPropios] = useState(false);
+  return {
+    compra, setCompra, propios, setPropios,
+    /** Al abrir: con lo que tiene el registro (si ya era en USDT) o proponiendo la última tasa usada */
+    llenar: (registro: { tasa_compra?: number | null } | null, ultima?: number | null) => {
+      setCompra(numeroTexto(registro?.tasa_compra || ultima || null, 4));
+      setPropios(!!registro && !registro.tasa_compra);
+    },
+    /** Lo que se manda al servidor; avisa si falta la tasa */
+    datos: (tasaBcv: number, puedeTasa = true): Record<string, unknown> => {
+      if (propios) return { tasa_compra: null };
+      const t = leerNumero(compra);
+      if (!(t > 0)) throw new Error('Escribe a cuántos Bs compraste cada USDT, o marca "No los compré"');
+      return puedeTasa && tasaBcv > 0 ? { tasa_compra: t, tasa: tasaBcv } : { tasa_compra: t };
+    },
+  };
+}
+
+/** Monto con su moneda. En Bs muestra la tasa BCV y cuánto es en $; en USDT pide a cuánto se compraron (si se pasa usdt). */
+export function CampoMonto({ moneda, setMoneda, monto, setMonto, tasa, setTasa, puedeTasa, etiqueta = 'Monto', placeholder, monedas, usdt }: {
   moneda: Moneda; setMoneda: (m: Moneda) => void; monto: string; setMonto: (v: string) => void;
   tasa: string; setTasa: (v: string) => void; puedeTasa: boolean; etiqueta?: string; placeholder?: string; monedas?: Moneda[];
+  usdt?: ReturnType<typeof useCompraUsdt>;
 }) {
   const v = leerNumero(monto);
   const t = leerNumero(tasa);
+  const compra = usdt ? leerNumero(usdt.compra) : NaN;
   return (
     <div className="campo">
       <label>{etiqueta}</label>
@@ -74,7 +100,28 @@ export function CampoMonto({ moneda, setMoneda, monto, setMonto, tasa, setTasa, 
           {' '}→ <b>{Number.isFinite(v) && t > 0 ? usd2(v / t) : '$0'}</b>
         </div>
       )}
-      {moneda === 'USDT' && <div className="equiv">1 USDT = $1</div>}
+      {moneda === 'USDT' && !usdt && <div className="equiv">1 USDT = $1</div>}
+      {moneda === 'USDT' && usdt && (
+        <div className="usdt">
+          {!usdt.propios && (
+            <>
+              <label htmlFor="tasa-compra-usdt">¿A cuántos Bs compraste cada USDT?</label>
+              <input id="tasa-compra-usdt" inputMode="decimal" placeholder="Bs por USDT" value={usdt.compra} onChange={(e) => usdt.setCompra(e.target.value)} />
+              <div className="equiv">
+                Tasa BCV{' '}
+                {puedeTasa
+                  ? <input inputMode="decimal" value={tasa} onChange={(e) => setTasa(e.target.value)} aria-label="Tasa BCV" />
+                  : <b>{tasa}</b>}
+                {' '}→ te costó <b>{v > 0 && t > 0 && compra > 0 ? usd2((v * compra) / t) : '$0'}</b>
+              </div>
+            </>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={usdt.propios} onChange={(e) => usdt.setPropios(e.target.checked)} />
+            <span>No los compré<small>Me los pagó un cliente: 1 USDT = $1{usdt.propios && v > 0 ? ` → ${usd2(v)}` : ''}</small></span>
+          </label>
+        </div>
+      )}
     </div>
   );
 }
