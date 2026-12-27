@@ -336,6 +336,7 @@ function htmlPerfume(plantilla, p, productos = []) {
   <p style="margin:0 0 12px;line-height:1.5">${escapar(d.descripcion)}</p>
   ${etapas.length ? `<ul style="margin:0 0 12px;padding-left:18px;line-height:1.6">${etapas.map(([t, xs]) => `<li>${t}: ${escapar(xs.join(', '))}</li>`).join('')}</ul>` : ''}
   ${d.presentaciones.length ? `<p style="margin:0 0 12px">${d.presentaciones.map((f) => `${f.ml} ml · $${f.precio}${f.agotada ? ' (agotado)' : ''}`).join(' &nbsp;|&nbsp; ')}</p>` : ''}
+  ${d.inspirado ? '<p style="margin:0 0 12px;font-size:12px;line-height:1.5;color:#6b5d52">Fragancia propia de Mirra. No es un producto original de la marca mencionada ni tenemos relación con ella.</p>' : ''}
   <p style="margin:0 0 20px;font-weight:600">${d.agotado ? 'Agotado por el momento' : 'Disponible'}</p>
   <a href="/" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#2b2420;color:#fff;text-decoration:none">Ver todos los perfumes</a>
   ${parecidos.length ? `<h2 style="font-family:'Playfair Display',Georgia,serif;font-weight:400;font-size:20px;margin:32px 0 8px">Perfumes parecidos</h2>
