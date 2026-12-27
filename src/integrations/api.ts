@@ -205,9 +205,24 @@ export async function bancamigaGuardado(fecha: string) {
   return apiFetch(`/pedidos-venta/cierre-diario/banco?fecha=${encodeURIComponent(fecha)}`);
 }
 
-// Cierre diario → Cuadre de cobros: anota en Contabilidad los deliverys de ese día que faltan (un solo gasto)
-export async function anotarDeliverysDelDia(fecha: string): Promise<{ gasto_id: number; cantidad: number; usd: number; bs: number }> {
-  return apiFetch('/contabilidad/deliverys-del-dia', { method: 'POST', body: JSON.stringify({ fecha }) });
+// Cierre diario → cerrar el día (guarda el cierre; no bloquea nada). huella = la del cierre que se está viendo
+export async function cerrarDia(fecha: string, huella: string, disponible: Record<string, number | null>) {
+  return apiFetch('/pedidos-venta/cierre-diario/cerrar', { method: 'POST', body: JSON.stringify({ fecha, huella, disponible }) });
+}
+
+// Cierre diario → lo que se pagó por cada delivery (queda en Contabilidad). Solo se manda lo que cambió
+export async function guardarDeliverysDelCierre(datos: {
+  fecha: string;
+  asignar: { gasto_id: number; a: 'pedido' | 'todos' | 'otro'; pedido_id?: number }[];
+  pedidos: { pedido_id: number; monto: number | null }[];
+  otros: { gasto_id?: number; descripcion: string; monto: number | null }[];
+}) {
+  return apiFetch('/contabilidad/cierre/deliverys', { method: 'POST', body: JSON.stringify(datos) });
+}
+
+// Cierre diario → "Hoy no hubo más gastos"
+export async function marcarGastosListos(fecha: string, listos: boolean) {
+  return apiFetch('/contabilidad/cierre/gastos-listos', { method: 'POST', body: JSON.stringify({ fecha, listos }) });
 }
 
 // cobro: 'por_cobrar' | 'por_producir' (partes de Pendiente: cobrar primero, producir después)

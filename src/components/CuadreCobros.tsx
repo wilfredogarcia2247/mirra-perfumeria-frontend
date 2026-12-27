@@ -1,16 +1,12 @@
 // Cuadre de cobros dentro del Cierre diario (backend services/cuadreDiario.js).
+// Está en "Ver más detalles"; los deliverys pagados se anotan en components/cierre/Deliverys.tsx.
 // Reemplaza la suma a mano de las capturas del grupo: cobrado hoy − deliverys = ventas del cierre.
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { anotarDeliverysDelDia } from '@/integrations/api';
 
 type Medio = { medio: string; moneda: string; monto: number; usd: number; pagos: number };
 type NoCuadra = { pedido_id: number | null; cliente: string | null; cobrado_hoy_usd: number; venta_usd: number; diferencia_usd: number; motivo: string };
 type Aviso = { pedido_id: number | null; cliente: string | null; texto: string };
-type Delivery = { ajuste_id: number; pedido_id: number; cliente: string | null; usd: number; bs: number; anotado: boolean };
 export type Cuadre = {
   fecha: string;
   medios: Medio[];
@@ -24,14 +20,6 @@ export type Cuadre = {
   cuadra: boolean;
   no_cuadran: NoCuadra[];
   avisos: Aviso[];
-  deliverys: {
-    lista: Delivery[];
-    cantidad: number;
-    pendientes: number;
-    pendientes_usd: number;
-    pendientes_bs: number;
-    a_mano: { usd: number; bs: number; cantidad: number };
-  };
 };
 
 const usd = (v: number) => `$${Number(v || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -43,27 +31,7 @@ function EnlacePedido({ id }: { id: number | null }) {
   return <Link to={`/pedidos?pedido=${id}`} className="font-medium underline underline-offset-2">Pedido #{id}</Link>;
 }
 
-export default function CuadreCobros({ cuadre, puedeAnotar, onAnotado }: { cuadre: Cuadre; puedeAnotar: boolean; onAnotado: () => void }) {
-  const [anotando, setAnotando] = useState(false);
-  const d = cuadre.deliverys;
-
-  const anotar = async () => {
-    if (d.a_mano.cantidad > 0 && !window.confirm(
-      `Ese día ya hay ${d.a_mano.cantidad} delivery(s) anotado(s) a mano en Contabilidad por ${bs(d.a_mano.bs)}. `
-      + '¿Anotar también estos? Si son los mismos, quedarían repetidos.',
-    )) return;
-    setAnotando(true);
-    try {
-      const r = await anotarDeliverysDelDia(cuadre.fecha);
-      toast.success(`Anotado en Contabilidad: ${r.cantidad} delivery(s) por ${bs(r.bs)}`);
-      onAnotado();
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'No se pudo anotar');
-    } finally {
-      setAnotando(false);
-    }
-  };
-
+export default function CuadreCobros({ cuadre }: { cuadre: Cuadre }) {
   return (
     <Card>
       <CardHeader className="border-b border-border/60 pb-3">
@@ -124,43 +92,6 @@ export default function CuadreCobros({ cuadre, puedeAnotar, onAnotado }: { cuadr
                 {a.texto}
               </div>
             ))}
-          </div>
-        )}
-
-        {/* Deliverys del día → Contabilidad */}
-        {d.cantidad > 0 && (
-          <div className="space-y-2 rounded-md border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm">
-                <p className="font-medium">Deliverys de este día: {d.cantidad} · {bs(d.lista.reduce((s, x) => s + x.bs, 0))}</p>
-                <p className="text-xs text-muted-foreground">
-                  {d.pendientes === 0
-                    ? 'Todos están anotados en Contabilidad.'
-                    : `${d.pendientes} sin anotar en Contabilidad (${bs(d.pendientes_bs)}).`}
-                </p>
-              </div>
-              {d.pendientes > 0 && puedeAnotar && (
-                <Button size="sm" onClick={anotar} disabled={anotando} className="min-h-10">
-                  {anotando ? 'Anotando…' : 'Anotar en Contabilidad'}
-                </Button>
-              )}
-            </div>
-            {d.pendientes > 0 && !puedeAnotar && (
-              <p className="text-xs text-muted-foreground">Pídele a quien anota los gastos que lo haga desde aquí.</p>
-            )}
-            {d.a_mano.cantidad > 0 && (
-              <p className="text-xs text-amber-800">Ese día ya hay {d.a_mano.cantidad} delivery(s) anotado(s) a mano en Contabilidad por {bs(d.a_mano.bs)}.</p>
-            )}
-            <div className="space-y-1">
-              {d.lista.map((x) => (
-                <div key={x.ajuste_id} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-                  <span><EnlacePedido id={x.pedido_id} />{x.cliente ? ` · ${x.cliente}` : ''}</span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {bs(x.bs)} {x.anotado ? <span className="text-emerald-700">· anotado</span> : null}
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
         )}
       </CardContent>
