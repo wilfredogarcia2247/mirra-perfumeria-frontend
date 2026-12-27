@@ -9,7 +9,7 @@ import useCart from '@/hooks/use-cart';
 // con líneas finas; en PC el índice "En esta página" queda fijo a la izquierda.
 // Al cambiar un texto, actualizar ACTUALIZADO.
 
-const ACTUALIZADO = '16 de diciembre de 2026';
+const ACTUALIZADO = '27 de diciembre de 2026';
 const EMPRESA = 'Mirra Perfumeria VE, C.A.';
 const RIF = 'J-508277660';
 const CORREO = 'mirraperfumeriave@gmail.com';
@@ -190,8 +190,24 @@ const PRIVACIDAD: Seccion[] = [
     contenido: (
       <p>
         <b>No vendemos tus datos.</b> Solo los compartimos con la empresa de envío (MRW) o el delivery, para que tu pedido
-        llegue.
+        llegue, y con el servicio que nos ayuda a responder tus mensajes, como explicamos abajo.
       </p>
+    ),
+  },
+  {
+    id: 'mensajes',
+    titulo: 'Mensajes por WhatsApp e Instagram',
+    contenido: (
+      <Lista>
+        <li>
+          Cuando nos escribes, puede responderte nuestra <b>asesora virtual</b>, que funciona con inteligencia artificial, o
+          una persona del equipo.
+        </li>
+        <li>Guardamos la conversación para atenderte y dar seguimiento a tu consulta.</li>
+        <li>Para preparar las respuestas, los mensajes se procesan con un proveedor de inteligencia artificial.</li>
+        <li>No envíes claves ni datos de tarjetas por estos medios.</li>
+        <li>Puedes pedirnos que borremos tu conversación.</li>
+      </Lista>
     ),
   },
   {
