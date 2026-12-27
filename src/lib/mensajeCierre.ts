@@ -1,68 +1,57 @@
-// Mensaje del cierre diario para el grupo de WhatsApp (2026-12-18), con el mismo formato que la tienda armaba a mano.
-// Los números vienen del cierre (backend /pedidos-venta/cierre-diario: presentaciones, regalías, por_cobrar,
-// cuadre y mensaje = services/mensajeCierre.js). "Disponible en caja y bancos" queda en blanco para escribirlo.
+// Mensaje corto del cierre para el grupo de WhatsApp (2026-12-27). Primero lo que quedó; lo que está en cero no sale.
+// Los números vienen del cierre (backend services/cierreDia.js, close.dia). El detalle completo queda en el panel.
+import { n, type CierreDia } from '@/components/cierre/tipos';
 
-type Presentacion = { presentacion: string; unidades: number };
+export type Disponible = { caja_usd: number | null; cuenta_bs: number | null; efectivo_bs: number | null };
 
-const bsTxt = (v: number) => Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usdTxt = bsTxt;
 const tasaTxt = (v: number) => Number(v || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+const unidadesDe = (g: any) => (g?.presentaciones || []).reduce((s: number, p: any) => s + (Number(p.unidades) || 0), 0);
 
-const BASICOS = ['7ml', '30ml', '50ml', '100ml'];
-
-/** 7, 30, 50 y 100 ml siempre (con 0 si no hubo); otros tamaños solo si hubo. */
-function lineasTamanos(lista: Presentacion[] | undefined, siempre = true): string[] {
-  const mapa = new Map((lista || []).map((p) => [p.presentacion, Number(p.unidades) || 0]));
-  const tamanos = siempre ? [...BASICOS] : [];
-  for (const p of lista || []) if (!tamanos.includes(p.presentacion) && p.presentacion !== 'Sin presentación') tamanos.push(p.presentacion);
-  tamanos.sort((a, b) => Number.parseFloat(a) - Number.parseFloat(b));
-  return tamanos.filter((t) => siempre || (mapa.get(t) || 0) > 0).map((t) => `* ${t}: ${mapa.get(t) || 0}`);
+/** "3.000,00 Bs + 2,00 $" */
+export function totalPorMoneda(lista: { monto: number; moneda: string }[]): string {
+  const total = new Map<string, number>();
+  for (const g of lista) total.set(g.moneda, (total.get(g.moneda) || 0) + g.monto);
+  return [...total].map(([m, v]) => `${n(v)} ${m === 'BS' ? 'Bs' : m === 'USD' ? '$' : m}`).join(' + ');
 }
 
-export function armarMensajeCierre(close: any, fecha: string): string | null {
-  const m = close?.mensaje;
-  if (!m) return null;
-  const [a, mes, d] = fecha.split('-');
-  const c = m.cobros || {};
-  const ad = m.adicionales || {};
-  const tasa = Number(m.tasa_dia) || 0;
-  const divisas = tasa > 0 ? Number(c.total_bs || 0) / tasa : 0;
-  const totalUsd = divisas + Number(c.cashea_usd || 0) + Number(c.efectivo_usd || 0) + Number(c.binance_usd || 0) + Number(c.otros_usd || 0);
-  const totalAdicionalesBs = Number(ad.bolsas?.bs || 0) + Number(ad.llaveros?.bs || 0) + Number(ad.otros?.bs || 0);
-  const totalGastos = Number(m.gastos?.envios_bs || 0) + Number(m.gastos?.delivery_bs || 0);
-  const unidades = (close.presentaciones || []).reduce((s: number, p: Presentacion) => s + (Number(p.unidades) || 0), 0);
-  const regalias = lineasTamanos(close.regalias?.presentaciones, false);
-  const pc = close.por_cobrar || {};
-  const pagosPC = m.pagos_por_cobrar || {};
-  const pendiente = m.por_cobrar_pendiente || {};
+export function armarMensajeCierre(close: any, fecha: string, disponible: Disponible, actualizado: boolean): string {
+  const dia: CierreDia = close.dia;
+  const [a, m, d] = fecha.split('-');
+  const tasa = Number(close.mensaje?.tasa_dia) || 0;
+  const ad = close.mensaje?.adicionales || {};
+  const pendientes = dia.deliverys.pendientes;
+  const tamanos = (close.presentaciones || []).filter((p: any) => Number(p.unidades) > 0)
+    .map((p: any) => `${String(p.presentacion).replace(/ml$/, ' ml')}: ${p.unidades}`).join(' · ');
 
-  const l: string[] = [];
-  l.push(`🧾 *CIERRE DIARIO – ${d}/${mes}/${a}* 📌`, '');
-  l.push(`*Tasa BCV del día: ${tasa ? tasaTxt(tasa) : '—'} Bs*`, '');
-  l.push('🔹 *Presentaciones vendidas:*', ...lineasTamanos(close.presentaciones), '');
-  l.push('🛍️ *Adicionales:*', `* Bolsas: ${ad.bolsas?.uds || 0} uds`, `* Llaveros: ${ad.llaveros?.uds || 0} uds`);
-  if (ad.otros?.uds) l.push(`* Otros: ${ad.otros.uds} uds`);
+  const l: string[] = [`🧾 *${actualizado ? 'CIERRE ACTUALIZADO' : 'CIERRE'} ${d}/${m}/${a}*`];
+  if (tasa) l.push(`Tasa: ${tasaTxt(tasa)} Bs`);
+  l.push('', `*Quedó: ${n(dia.quedo)} $*`);
+  const delivery = dia.delivery_pagado > 0 ? ` − delivery ${n(dia.delivery_pagado)} $` : pendientes ? ' − delivery sin anotar' : '';
+  l.push(`Cobrado ${n(dia.cobrado)} $${delivery}`);
+  if (dia.cashea_despues > 0) l.push(`Cashea deposita después: ${n(dia.cashea_despues)} $`);
+  if (dia.otro_dia.completados_otro_dia.usd > 0) l.push(`Pagos de pedidos de otro día: ${n(dia.otro_dia.completados_otro_dia.usd)} $ (no incluido)`);
+
+  const vendidos = unidadesDe(close);
+  l.push('', `*${vendidos} perfume${vendidos === 1 ? '' : 's'} en ${close.cantidad_pedidos} pedido${close.cantidad_pedidos === 1 ? '' : 's'}*`);
+  if (tamanos) l.push(tamanos);
+  const extras = [['Bolsas', ad.bolsas?.uds], ['Llaveros', ad.llaveros?.uds], ['Otros adicionales', ad.otros?.uds],
+    ['Regalías', unidadesDe(close.regalias)], ['Entregado por cobrar', unidadesDe(close.por_cobrar)]].filter(([, v]) => Number(v) > 0);
+  if (extras.length) l.push(extras.map(([t, v]) => `${t}: ${v}`).join(' · '));
+
+  if (dia.medios.length) l.push('', '*Pagos*', ...dia.medios.map((x) => `${x.tipo}: ${n(x.usd)} $`));
+
+  const abajo: string[] = [];
+  if (dia.gastos.lista.length) abajo.push(`Otros gastos: ${totalPorMoneda(dia.gastos.lista)}`);
+  else if (!dia.gastos.listos) abajo.push('Otros gastos: sin anotar');
+  const disp = [disponible.caja_usd != null && `${n(disponible.caja_usd)} $ en caja`, disponible.cuenta_bs != null && `${n(disponible.cuenta_bs)} Bs en cuenta`,
+    disponible.efectivo_bs ? `${n(disponible.efectivo_bs)} Bs en efectivo` : ''].filter(Boolean);
+  if (disp.length) abajo.push(`Disponible: ${disp.join(' · ')}`);
+  if (abajo.length) l.push('', ...abajo);
+
   l.push('');
-  l.push('💳 *Cobros en bolívares:*', `* Punto de venta: ${bsTxt(c.punto_bs)} Bs`, `* Pago móvil: ${bsTxt(c.pago_movil_bs)} Bs`, `* Efectivo Bs: ${bsTxt(c.efectivo_bs)} Bs`);
-  if (Number(c.otros_bs) > 0) l.push(`* Otros: ${bsTxt(c.otros_bs)} Bs`);
-  l.push('');
-  l.push('💵 *Conversion a divisas:*', `* Divisas ($): ${usdTxt(divisas)} $`, `* Cashea financiado: ${usdTxt(c.cashea_usd)} $`, `* Efectivo ($): ${usdTxt(c.efectivo_usd)} $`, `* Binance ($): ${usdTxt(c.binance_usd)} $`);
-  if (Number(c.otros_usd) > 0) l.push(`* Otros ($): ${usdTxt(c.otros_usd)} $`);
-  l.push('');
-  l.push('📦 *Gastos:*', `* MRW / Zoom: ${bsTxt(m.gastos?.envios_bs)} Bs`, `* Delivery: ${bsTxt(m.gastos?.delivery_bs)} Bs`, '');
-  l.push('📋 *Cuentas por cobrar (pendientes):*', ...lineasTamanos(pc.presentaciones));
-  if (Number(pendiente.pedidos) > 0) l.push(`* Pendiente en total: ${usdTxt(pendiente.usd)} $ (${pendiente.pedidos} pedido${pendiente.pedidos === 1 ? '' : 's'})`);
-  l.push('');
-  l.push('✅ *Pagos de cuentas por cobrar:*', Number(pagosPC.cantidad) > 0 ? `* ${pagosPC.cantidad} pago${pagosPC.cantidad === 1 ? '' : 's'}: ${usdTxt(pagosPC.usd)} $` : '* 0', '');
-  l.push('🎁 *Regalías:*', ...(regalias.length ? regalias : ['* 0']), '');
-  l.push('💰 *Disponible en caja y bancos:*', '* Caja ($): ', '* Cuenta (Bs): ', '* Efectivo (Bs): ', '');
-  l.push('📊 *TOTALES DEL DÍA:*',
-    `* *Total unidades vendidas:* ${unidades}`,
-    `* *Total adicionales:* ${bsTxt(totalAdicionalesBs)} Bs`,
-    `* *Total cobrado en Bs:* ${bsTxt(c.total_bs)} Bs`,
-    `* *Total general en ($):* ${usdTxt(totalUsd)} $`,
-    `* *Total gastos:* ${bsTxt(totalGastos)} Bs`,
-    `* *Total cuentas por cobrar:* ${usdTxt(pc.valor_usd || 0)} $`);
+  if (!dia.faltan.length && !pendientes) l.push('✅ Todo está pagado y anotado');
+  for (const f of dia.faltan) l.push(`⚠️ Al pedido #${f.pedido_id} le faltan ${n(f.usd)} $`);
+  if (pendientes) l.push(`⚠️ Deliverys sin anotar: ${pendientes}`);
   return l.join('\n');
 }
 

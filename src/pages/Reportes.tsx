@@ -30,7 +30,7 @@ import RentabilidadReport from '@/components/RentabilidadReport';
 import RankingFraganciasReport from '@/components/RankingFraganciasReport';
 import CuadreCobros from '@/components/CuadreCobros';
 import CuadreBancamiga from '@/components/CuadreBancamiga';
-import CopiarCierre from '@/components/CopiarCierre';
+import CierreDelDia from '@/components/cierre/CierreDelDia';
 
 type ReportSlug =
   | 'resumen-general'
@@ -295,7 +295,6 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
   const [fechaCierre, setFechaCierre] = useState(getTodayDateValue);
   const [cierreDiario, setCierreDiario] = useState<any>(null);
   const [cierreError, setCierreError] = useState('');
-  const [cierreRecarga, setCierreRecarga] = useState(0);
   const [fechaInicio, setFechaInicio] = useState(() => {
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
@@ -355,7 +354,7 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
 
     void loadDailyClose();
     return () => { cancelled = true; };
-  }, [selectedReport, fechaCierre, cierreRecarga]);
+  }, [selectedReport, fechaCierre]);
 
   useEffect(() => {
     if (selectedReport !== 'ventas-metodo') return;
@@ -978,56 +977,24 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
 
     if (selectedReport === 'cierre-diario') {
       const close = cierreDiario;
-      const summary = close?.resumen || {};
-      const amountRows = [
-        { label: 'Subtotal', usd: summary.subtotal_usd, bs: summary.subtotal_bs },
-        { label: 'Descuentos', usd: summary.descuentos_usd, bs: summary.descuentos_bs },
-        { label: 'Recargos', usd: summary.recargos_usd, bs: summary.recargos_bs },
-        { label: 'Total vendido', usd: summary.total_usd, bs: summary.total_bs, emphasized: true },
-      ];
 
       return (
-        <div className="space-y-4">
-          <Card>
-            <CardHeader className="border-b border-border/60 pb-3">
-              <CardTitle className="text-base font-medium">Cierre diario</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-4">
-              <div className="max-w-xs space-y-1">
-                <label className="text-xs font-medium text-muted-foreground" htmlFor="fecha-cierre-diario">Fecha del cierre</label>
-                <Input
-                  id="fecha-cierre-diario"
-                  type="date"
-                  value={fechaCierre}
-                  onChange={(event) => setFechaCierre(event.target.value)}
-                  className="h-11 text-base"
-                />
-              </div>
-              {cierreError && <p role="alert" className="text-sm text-destructive">{cierreError}</p>}
-              {!cierreError && close && (
+        <CierreDelDia
+          key={fechaCierre}
+          close={close}
+          fecha={fechaCierre}
+          onFecha={setFechaCierre}
+          error={cierreError}
+          puedeAnotar={puedeAnotarGastos}
+          onRecargar={async () => {
+            const nuevo = await getCierreDiario(fechaCierre);
+            // Si mientras tanto eligieron otra fecha, no se pisa
+            setCierreDiario((actual: any) => (actual && actual.fecha !== nuevo.fecha ? actual : nuevo));
+          }}
+          detalles={close && (
                 <>
-                  <CopiarCierre close={close} fecha={fechaCierre} />
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                    <Card><CardContent className="p-4"><p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Pedidos vendidos</p><p className="mt-2 text-2xl font-semibold tabular-nums">{close.cantidad_pedidos}</p><p className="mt-1 text-xs text-muted-foreground">Completados con pago</p></CardContent></Card>
-                    {amountRows.map((row) => (
-                      <Card key={row.label} className={row.emphasized ? 'border-primary/40 bg-primary/5' : undefined}>
-                        <CardContent className="p-4">
-                          <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{row.label}</p>
-                          <p className={`mt-2 text-xl tabular-nums ${row.emphasized ? 'font-bold' : 'font-semibold'}`}>{formatCloseUsd(row.usd)}</p>
-                          <p className="mt-1 text-sm text-muted-foreground tabular-nums">{formatCloseBs(row.bs)}</p>
-                        </CardContent>
-                      </Card>
-                    ))}
-                  </div>
-
-                  {close.cuadre && (
-                    <CuadreCobros
-                      cuadre={close.cuadre}
-                      puedeAnotar={puedeAnotarGastos}
-                      onAnotado={() => setCierreRecarga((n) => n + 1)}
-                    />
-                  )}
-                  <CuadreBancamiga key={fechaCierre} fechaCierre={fechaCierre} />
+                  {close.cuadre && <CuadreCobros cuadre={close.cuadre} />}
+                  <CuadreBancamiga fechaCierre={fechaCierre} />
 
                   {close.pedidos_sin_tasa > 0 && (
                     <p role="status" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
@@ -1039,26 +1006,6 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
                       {close.pedidos_historicos_sin_fecha_completado} pedido(s) completado(s) antes de este cambio no tienen fecha de finalización registrada y no se pueden asignar a un cierre diario.
                     </p>
                   )}
-
-                  <Card>
-                    <CardHeader className="border-b border-border/60 pb-3">
-                      <CardTitle className="text-base font-medium">Unidades vendidas por presentación</CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-4">
-                      {close.presentaciones?.length ? (
-                        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                          {close.presentaciones.map((item: any) => (
-                            <div key={item.presentacion} className="flex items-center justify-between rounded-md border px-3 py-2">
-                              <span className="font-medium">{item.presentacion}</span>
-                              <span className="tabular-nums">{item.unidades} uds</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-muted-foreground">No hay presentaciones vendidas en esta fecha.</p>
-                      )}
-                    </CardContent>
-                  </Card>
 
                   {close.regalias?.cantidad_pedidos > 0 && (
                     <Card className="border-amber-200 bg-amber-50/40">
@@ -1166,10 +1113,8 @@ function ReportesContenido({ permitidos }: { permitidos: Set<ReportSlug> }) {
                     </CardContent>
                   </Card>
                 </>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+          )}
+        />
       );
     }
 
